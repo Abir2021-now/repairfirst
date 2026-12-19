@@ -15,6 +15,7 @@ const resNewCost = document.getElementById("res-new-cost");
 const resSteps = document.getElementById("res-steps");
 const resDisposal = document.getElementById("res-disposal");
 const resWeight = document.getElementById("res-weight");
+const professionalAssistance = document.getElementById("professional-assistance");
 
 const logImpactBtn = document.getElementById("log-impact-btn");
 const loggedMsg = document.getElementById("logged-msg");
@@ -28,7 +29,13 @@ let currentResult = null;
 function loadImpact() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : { items: 0, money: 0, weight: 0 };
+    if (!raw) return { items: 0, money: 0, weight: 0 };
+
+    const stats = JSON.parse(raw);
+    const items = Number.isFinite(stats.items) && stats.items >= 0 ? stats.items : 0;
+    const money = Number.isFinite(stats.money) && stats.money >= 0 ? stats.money : 0;
+    const weight = Number.isFinite(stats.weight) && stats.weight >= 0 ? stats.weight : 0;
+    return { items, money, weight };
   } catch {
     return { items: 0, money: 0, weight: 0 };
   }
@@ -36,6 +43,33 @@ function loadImpact() {
 
 function saveImpact(stats) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+  fetch("/api/impact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(stats),
+  }).catch(() => {});
+}
+
+async function syncImpactWithServer() {
+  try {
+    const response = await fetch("/api/impact");
+    if (!response.ok) return;
+    const serverStats = await response.json();
+    const items = Number.isFinite(serverStats.items) && serverStats.items >= 0
+      ? serverStats.items
+      : 0;
+    const money = Number.isFinite(serverStats.money) && serverStats.money >= 0
+      ? serverStats.money
+      : 0;
+    const weight = Number.isFinite(serverStats.weight) && serverStats.weight >= 0
+      ? serverStats.weight
+      : 0;
+    const stats = { items, money, weight };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    renderImpact();
+  } catch {
+    // The local browser tracker remains usable if the server is unavailable.
+  }
 }
 
 function renderImpact() {
@@ -81,6 +115,10 @@ function renderScorecard(data) {
   });
 
   resDisposal.textContent = data.disposal_note || "Drop off at a local recycling point.";
+  professionalAssistance.classList.toggle(
+    "hidden",
+    data.professional_assistance !== true,
+  );
 
   logImpactBtn.disabled = false;
   loggedMsg.classList.add("hidden");
@@ -150,6 +188,7 @@ logImpactBtn.addEventListener("click", () => {
 
   saveImpact(stats);
   renderImpact();
+  syncImpactWithServer();
 
   logImpactBtn.disabled = true;
   loggedMsg.classList.remove("hidden");
