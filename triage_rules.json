@@ -2,18 +2,18 @@
   {
     "keywords": ["charger", "cable", "usb", "usb-c", "lightning", "cord", "frayed"],
     "item_name": "Phone / Laptop Charger Cable",
-    "verdict": "Fix",
+    "verdict": "Replace",
     "difficulty": "Easy",
-    "estimated_repair_cost": 3,
+    "estimated_repair_cost": 0,
     "estimated_new_cost": 18,
-    "weight_saved_kg": 0.1,
+    "weight_saved_kg": 0,
     "steps": [
-      "Unplug the cable completely before inspecting any exposed wire.",
-      "Wrap frayed insulation snugly with electrical tape or heat-shrink tubing.",
-      "Slip a ballpoint pen spring around the connector base to prevent future bending.",
-      "If bare copper wires are touching or sparking, stop immediately and recycle as e-waste."
+      "Stop using and unplug the damaged cable; do not touch exposed conductors.",
+      "Do not patch damaged insulation with tape or heat-shrink.",
+      "Replace the cable with a compatible, certified cable.",
+      "Take the damaged cable to an e-waste collection point that accepts cables; check local guidance."
     ],
-    "disposal_note": "If internal wires are severed or exposed copper sparks, drop off at a local e-waste collection bin rather than regular trash."
+    "disposal_note": "Recycle the damaged cable only through a local e-waste collection point that accepts cables; do not assume curbside recycling accepts it."
   },
   {
     "keywords": ["headphone", "earphone", "earbud", "headset", "audio"],
