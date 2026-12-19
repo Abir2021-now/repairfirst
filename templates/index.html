@@ -13,21 +13,26 @@
       <p class="subtitle">Before you toss it, check if it's worth fixing—or how to recycle it safely.</p>
     </header>
 
-    <!-- Impact Counter (localStorage) -->
-    <section class="impact-bar" aria-label="Your impact summary">
+    <section class="impact-bar" aria-label="Anonymous pilot outcome summary">
       <div class="stat">
-        <span class="stat-value" id="stat-items">0</span>
-        <span class="stat-label">Items Saved</span>
+        <span class="stat-value" id="stat-checks">0</span>
+        <span class="stat-label">Triage checks</span>
       </div>
       <div class="stat">
-        <span class="stat-value" id="stat-money">$0</span>
-        <span class="stat-label">Est. Saved</span>
+        <span class="stat-value" id="stat-fixed">0</span>
+        <span class="stat-label">Reported fixed</span>
       </div>
       <div class="stat">
-        <span class="stat-value" id="stat-weight">0.0 kg</span>
-        <span class="stat-label">Waste Diverted</span>
+        <span class="stat-value" id="stat-recycled">0</span>
+        <span class="stat-label">Reported recycled</span>
       </div>
     </section>
+    <p id="pilot-outcome-summary" class="pilot-note" aria-live="polite"></p>
+    <p class="pilot-privacy">Self-reported, not independently verified. Outcomes stay in this browser; item descriptions and personal details are not saved.</p>
+    <div class="pilot-actions">
+      <button type="button" id="export-pilot-btn" class="btn-secondary">Export anonymous summary</button>
+      <button type="button" id="clear-pilot-btn" class="btn-secondary btn-danger">Clear local pilot data</button>
+    </div>
 
     <!-- Example Chips -->
     <section class="examples">
@@ -74,14 +79,15 @@
           <strong id="res-difficulty">—</strong>
         </div>
         <div>
-          <span class="meta-label">Est. Repair</span>
+          <span class="meta-label">Illustrative repair estimate (USD)</span>
           <strong id="res-repair-cost">—</strong>
         </div>
         <div>
-          <span class="meta-label">Est. New</span>
+          <span class="meta-label">Illustrative new price (USD)</span>
           <strong id="res-new-cost">—</strong>
         </div>
       </div>
+      <p class="estimate-note">Rough estimates, not local quotes or guaranteed savings.</p>
 
       <h3>Recommended Steps</h3>
       <ol id="res-steps" class="steps-list"></ol>
@@ -96,12 +102,20 @@
         <p>Use a qualified repair shop or certified recycling service rather than continuing DIY handling.</p>
       </div>
 
-      <div class="action-row">
-        <button type="button" id="log-impact-btn" class="btn-secondary">
-          I'll fix / recycle this (+<span id="res-weight">0</span> kg diverted)
-        </button>
-        <span id="logged-msg" class="logged-msg hidden">Added to your impact tracker!</span>
-      </div>
+      <form id="outcome-form" class="outcome-form hidden">
+        <label for="outcome-select">If you used this advice, what happened?</label>
+        <select id="outcome-select" required>
+          <option value="" selected disabled>Choose an outcome</option>
+          <option value="fixed">I repaired the item</option>
+          <option value="attempted">I tried a repair, but it is not fixed</option>
+          <option value="repairer">I contacted or visited a repairer</option>
+          <option value="recycled">I recycled or handed it to a recycler</option>
+          <option value="replaced">I replaced or discarded it</option>
+          <option value="pending">I have not acted yet</option>
+        </select>
+        <button type="submit" class="btn-secondary">Save self-reported outcome</button>
+        <p id="outcome-saved-msg" class="logged-msg hidden" aria-live="polite">Outcome saved in this browser.</p>
+      </form>
     </section>
   </main>
 
