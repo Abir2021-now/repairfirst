@@ -1,4 +1,12 @@
-const STORAGE_KEY = "repairfirst_impact_v1";
+const STORAGE_KEY = "repairfirst_pilot_v1";
+const PILOT_OUTCOMES = [
+  "fixed",
+  "attempted",
+  "repairer",
+  "recycled",
+  "replaced",
+  "pending",
+];
 
 const form = document.getElementById("triage-form");
 const itemInput = document.getElementById("item-input");
@@ -14,70 +22,20 @@ const resRepairCost = document.getElementById("res-repair-cost");
 const resNewCost = document.getElementById("res-new-cost");
 const resSteps = document.getElementById("res-steps");
 const resDisposal = document.getElementById("res-disposal");
-const resWeight = document.getElementById("res-weight");
 const professionalAssistance = document.getElementById("professional-assistance");
 
-const logImpactBtn = document.getElementById("log-impact-btn");
-const loggedMsg = document.getElementById("logged-msg");
+const outcomeForm = document.getElementById("outcome-form");
+const outcomeSelect = document.getElementById("outcome-select");
+const outcomeSavedMsg = document.getElementById("outcome-saved-msg");
 
-const statItems = document.getElementById("stat-items");
-const statMoney = document.getElementById("stat-money");
-const statWeight = document.getElementById("stat-weight");
+const statChecks = document.getElementById("stat-checks");
+const statFixed = document.getElementById("stat-fixed");
+const statRecycled = document.getElementById("stat-recycled");
+const pilotOutcomeSummary = document.getElementById("pilot-outcome-summary");
+const exportPilotBtn = document.getElementById("export-pilot-btn");
+const clearPilotBtn = document.getElementById("clear-pilot-btn");
 
-let currentResult = null;
-
-function loadImpact() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { items: 0, money: 0, weight: 0 };
-
-    const stats = JSON.parse(raw);
-    const items = Number.isFinite(stats.items) && stats.items >= 0 ? stats.items : 0;
-    const money = Number.isFinite(stats.money) && stats.money >= 0 ? stats.money : 0;
-    const weight = Number.isFinite(stats.weight) && stats.weight >= 0 ? stats.weight : 0;
-    return { items, money, weight };
-  } catch {
-    return { items: 0, money: 0, weight: 0 };
-  }
-}
-
-function saveImpact(stats) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
-  fetch("/api/impact", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(stats),
-  }).catch(() => {});
-}
-
-async function syncImpactWithServer() {
-  try {
-    const response = await fetch("/api/impact");
-    if (!response.ok) return;
-    const serverStats = await response.json();
-    const items = Number.isFinite(serverStats.items) && serverStats.items >= 0
-      ? serverStats.items
-      : 0;
-    const money = Number.isFinite(serverStats.money) && serverStats.money >= 0
-      ? serverStats.money
-      : 0;
-    const weight = Number.isFinite(serverStats.weight) && serverStats.weight >= 0
-      ? serverStats.weight
-      : 0;
-    const stats = { items, money, weight };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
-    renderImpact();
-  } catch {
-    // The local browser tracker remains usable if the server is unavailable.
-  }
-}
-
-function renderImpact() {
-  const stats = loadImpact();
-  statItems.textContent = stats.items;
-  statMoney.textContent = `$${Math.round(stats.money)}`;
-  statWeight.textContent = `${stats.weight.toFixed(1)} kg`;
-}
+let currentCheckId = null;
 
 function showError(msg) {
   errorMsg.textContent = msg;
@@ -89,9 +47,115 @@ function clearError() {
   errorMsg.classList.add("hidden");
 }
 
-function renderScorecard(data) {
-  currentResult = data;
+function emptyPilotData() {
+  return { version: 1, checks: [] };
+}
 
+function isValidCheck(check) {
+  return (
+    check !== null &&
+    typeof check === "object" &&
+    typeof check.id === "string" &&
+    (check.outcome === null || PILOT_OUTCOMES.includes(check.outcome))
+  );
+}
+
+function loadPilotData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return emptyPilotData();
+
+    const data = JSON.parse(raw);
+    if (
+      data === null ||
+      data.version !== 1 ||
+      !Array.isArray(data.checks) ||
+      !data.checks.every(isValidCheck)
+    ) {
+      throw new Error("Stored pilot data has an unexpected format.");
+    }
+
+    return data;
+  } catch (error) {
+    console.error("Could not read local pilot data.", error);
+    showError("Local pilot data could not be read. Existing browser data was left untouched.");
+    return null;
+  }
+}
+
+function savePilotData(data) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
+  } catch (error) {
+    console.error("Could not save local pilot data.", error);
+    showError("Could not save pilot data in this browser. The triage result is still available.");
+    return false;
+  }
+}
+
+function outcomeCounts(data) {
+  const counts = Object.fromEntries(PILOT_OUTCOMES.map((outcome) => [outcome, 0]));
+  data.checks.forEach((check) => {
+    if (check.outcome !== null) counts[check.outcome] += 1;
+  });
+  return counts;
+}
+
+function renderPilotSummary() {
+  const data = loadPilotData();
+  if (!data) {
+    statChecks.textContent = "—";
+    statFixed.textContent = "—";
+    statRecycled.textContent = "—";
+    pilotOutcomeSummary.textContent = "Pilot summary unavailable.";
+    return;
+  }
+
+  const counts = outcomeCounts(data);
+  const reported = data.checks.filter((check) => check.outcome !== null).length;
+  statChecks.textContent = data.checks.length;
+  statFixed.textContent = counts.fixed;
+  statRecycled.textContent = counts.recycled;
+  pilotOutcomeSummary.textContent =
+    `${reported} of ${data.checks.length} checks have a reported outcome. ` +
+    `Also reported: ${counts.attempted} repair attempts, ${counts.repairer} repairer contacts, ` +
+    `${counts.replaced} replacements, ${counts.pending} not acted on yet.`;
+}
+
+function createPilotCheck() {
+  const data = loadPilotData();
+  if (!data) return null;
+
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  data.checks.push({ id, outcome: null });
+  if (!savePilotData(data)) return null;
+  renderPilotSummary();
+  return id;
+}
+
+function saveOutcome(checkId, outcome) {
+  if (!PILOT_OUTCOMES.includes(outcome)) {
+    showError("Choose a valid outcome before saving.");
+    return false;
+  }
+
+  const data = loadPilotData();
+  if (!data) return false;
+
+  const check = data.checks.find((entry) => entry.id === checkId);
+  if (!check) {
+    showError("This check is no longer available in the local pilot log.");
+    return false;
+  }
+
+  check.outcome = outcome;
+  if (!savePilotData(data)) return false;
+  renderPilotSummary();
+  return true;
+}
+
+function renderScorecard(data, checkId) {
   const verdict = (data.verdict || "Fix").toLowerCase();
   verdictBadge.textContent = data.verdict || "Fix";
   verdictBadge.className = "badge";
@@ -105,7 +169,6 @@ function renderScorecard(data) {
   resDifficulty.textContent = data.difficulty || "Medium";
   resRepairCost.textContent = `$${data.estimated_repair_cost ?? 0}`;
   resNewCost.textContent = `$${data.estimated_new_cost ?? 0}`;
-  resWeight.textContent = Number(data.weight_saved_kg ?? 0.5).toFixed(1);
 
   resSteps.innerHTML = "";
   (data.steps || []).forEach((step) => {
@@ -114,14 +177,16 @@ function renderScorecard(data) {
     resSteps.appendChild(li);
   });
 
-  resDisposal.textContent = data.disposal_note || "Drop off at a local recycling point.";
+  resDisposal.textContent = data.disposal_note || "Check local recycling guidance.";
   professionalAssistance.classList.toggle(
     "hidden",
     data.professional_assistance !== true,
   );
 
-  logImpactBtn.disabled = false;
-  loggedMsg.classList.add("hidden");
+  currentCheckId = checkId;
+  outcomeSelect.value = "";
+  outcomeSavedMsg.classList.add("hidden");
+  outcomeForm.classList.toggle("hidden", !checkId);
   resultCard.classList.remove("hidden");
 }
 
@@ -143,7 +208,8 @@ async function runTriage(item, issue) {
       return;
     }
 
-    renderScorecard(data);
+    const checkId = createPilotCheck();
+    renderScorecard(data, checkId);
   } catch {
     showError("Network error. Make sure app.py is running.");
   } finally {
@@ -152,8 +218,8 @@ async function runTriage(item, issue) {
   }
 }
 
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
   const item = itemInput.value.trim();
   const issue = issueInput.value.trim();
   if (!item || !issue) {
@@ -173,25 +239,53 @@ document.querySelectorAll(".chip").forEach((chip) => {
   });
 });
 
-logImpactBtn.addEventListener("click", () => {
-  if (!currentResult) return;
-
-  const stats = loadImpact();
-  const repairCost = Number(currentResult.estimated_repair_cost || 0);
-  const newCost = Number(currentResult.estimated_new_cost || 0);
-  const savings = Math.max(0, newCost - repairCost);
-  const weight = Number(currentResult.weight_saved_kg || 0);
-
-  stats.items += 1;
-  stats.money += savings;
-  stats.weight += weight;
-
-  saveImpact(stats);
-  renderImpact();
-  syncImpactWithServer();
-
-  logImpactBtn.disabled = true;
-  loggedMsg.classList.remove("hidden");
+outcomeForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!currentCheckId || !saveOutcome(currentCheckId, outcomeSelect.value)) return;
+  outcomeSavedMsg.classList.remove("hidden");
 });
 
-renderImpact();
+exportPilotBtn.addEventListener("click", () => {
+  const data = loadPilotData();
+  if (!data) return;
+  if (data.checks.length === 0) {
+    showError("There are no pilot checks to export yet.");
+    return;
+  }
+
+  const counts = outcomeCounts(data);
+  const rows = [
+    ["metric", "count"],
+    ["triage_checks", data.checks.length],
+    ["checks_with_reported_outcome", data.checks.filter((check) => check.outcome !== null).length],
+    ["reported_fixed", counts.fixed],
+    ["reported_repair_attempted", counts.attempted],
+    ["reported_repairer_contacted", counts.repairer],
+    ["reported_recycled", counts.recycled],
+    ["reported_replaced_or_discarded", counts.replaced],
+    ["not_acted_on_yet", counts.pending],
+  ];
+  const csv = rows.map((row) => row.join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "repairfirst-pilot-summary.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+clearPilotBtn.addEventListener("click", () => {
+  if (!window.confirm("Clear all pilot checks saved in this browser?")) return;
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    currentCheckId = null;
+    outcomeForm.classList.add("hidden");
+    renderPilotSummary();
+    clearError();
+  } catch (error) {
+    console.error("Could not clear local pilot data.", error);
+    showError("Could not clear local pilot data from this browser.");
+  }
+});
+
+renderPilotSummary();
