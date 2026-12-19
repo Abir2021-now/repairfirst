@@ -1,58 +1,105 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Get a practical first look at whether your item may be repairable.">
-    <title>RepairFirst — Give it another life</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
-  </head>
-  <body>
-    <main class="page-shell">
-      <header class="site-header">
-        <a class="brand" href="/" aria-label="RepairFirst home"><span class="brand-mark">↗</span> RepairFirst</a>
-        <span class="header-note">Repair before replace</span>
-      </header>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepairFirst — Fix vs. Toss Triage</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>RepairFirst</h1>
+      <p class="subtitle">Before you toss it, check if it's worth fixing—or how to recycle it safely.</p>
+    </header>
 
-      <section class="intro">
-        <p class="eyebrow">A better first step</p>
-        <h1>Could it be repaired?</h1>
-        <p class="intro-copy">Tell us what's wrong. Get a quick starting point, an estimated cost comparison, and a reminder of what repair can save.</p>
-      </section>
+    <!-- Impact Counter (localStorage) -->
+    <section class="impact-bar" aria-label="Your impact summary">
+      <div class="stat">
+        <span class="stat-value" id="stat-items">0</span>
+        <span class="stat-label">Items Saved</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="stat-money">$0</span>
+        <span class="stat-label">Est. Saved</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="stat-weight">0.0 kg</span>
+        <span class="stat-label">Waste Diverted</span>
+      </div>
+    </section>
 
-      <section class="workspace" aria-label="Repair triage">
-        <form id="triage-form" class="card form-card">
-          <label for="item">What needs fixing?</label>
-          <input id="item" name="item" maxlength="100" placeholder="e.g. phone, laptop, bike" required>
+    <!-- Example Chips -->
+    <section class="examples">
+      <span class="examples-label">Try an example:</span>
+      <div class="chip-row">
+        <button type="button" class="chip" data-item="USB-C charger" data-issue="Cable is frayed near the plug">Frayed USB-C charger</button>
+        <button type="button" class="chip" data-item="Office chair" data-issue="One wheel cracked and base feels wobbly">Wobbly office chair</button>
+        <button type="button" class="chip" data-item="Electric kettle" data-issue="Stopped heating up completely">Dead electric kettle</button>
+      </div>
+    </section>
 
-          <label for="issue">What is the problem?</label>
-          <textarea id="issue" name="issue" rows="5" maxlength="1000" placeholder="Describe the symptoms, damage, or when it started..." required></textarea>
+    <!-- Triage Form -->
+    <form id="triage-form" class="card">
+      <label for="item-input">Broken item</label>
+      <input
+        id="item-input"
+        type="text"
+        placeholder="e.g., Bluetooth headphones, kitchen blender"
+        required
+      />
 
-          <button type="submit" id="submit-button"><span>Get repair guidance</span><span aria-hidden="true">→</span></button>
-          <p class="privacy-note">Your description is only sent to an AI service if an API key is configured; otherwise, local rules are used.</p>
-          <p id="form-error" class="error-message" role="alert" hidden></p>
-        </form>
+      <label for="issue-input">What's wrong with it?</label>
+      <textarea
+        id="issue-input"
+        rows="3"
+        placeholder="e.g., Left ear cup stopped working, or frayed wire near connector"
+        required
+      ></textarea>
 
-        <section id="result" class="card result-card" aria-live="polite" hidden>
-          <div class="result-topline"><span class="eyebrow">Your repair snapshot</span><span id="severity" class="severity"></span></div>
-          <h2 id="result-title"></h2>
-          <p id="suggestion" class="suggestion"></p>
-          <div class="score-row">
-            <div class="score-number"><span id="repairability"></span><small>%</small></div>
-            <div><strong>Repairability score</strong><p>A starting estimate, not a diagnosis.</p></div>
-          </div>
-          <div class="cost-grid">
-            <div><span>Estimated repair</span><strong id="repair-cost"></strong></div>
-            <div><span>Typical replacement</span><strong id="replacement-cost"></strong></div>
-          </div>
-          <div class="impact-log">
-            <span class="impact-icon" aria-hidden="true">✳</span>
-            <div><strong id="savings"></strong><p id="impact-note"></p></div>
-          </div>
-        </section>
-      </section>
-      <footer>Repair estimates are informational. Ask a qualified repair professional for an assessment.</footer>
-    </main>
-  </body>
+      <button type="submit" id="submit-btn">Check Fix vs. Toss</button>
+      <p id="error-msg" class="error hidden"></p>
+    </form>
+
+    <!-- Result Scorecard -->
+    <section id="result-card" class="card result hidden" aria-live="polite">
+      <div class="result-header">
+        <span id="verdict-badge" class="badge">Fix</span>
+        <span id="source-tag" class="source-tag"></span>
+      </div>
+
+      <div class="meta-grid">
+        <div>
+          <span class="meta-label">Difficulty</span>
+          <strong id="res-difficulty">—</strong>
+        </div>
+        <div>
+          <span class="meta-label">Est. Repair</span>
+          <strong id="res-repair-cost">—</strong>
+        </div>
+        <div>
+          <span class="meta-label">Est. New</span>
+          <strong id="res-new-cost">—</strong>
+        </div>
+      </div>
+
+      <h3>Recommended Steps</h3>
+      <ol id="res-steps" class="steps-list"></ol>
+
+      <div class="disposal-box">
+        <strong>Disposal / E-Waste Note:</strong>
+        <p id="res-disposal"></p>
+      </div>
+
+      <div class="action-row">
+        <button type="button" id="log-impact-btn" class="btn-secondary">
+          I'll fix / recycle this (+<span id="res-weight">0</span> kg diverted)
+        </button>
+        <span id="logged-msg" class="logged-msg hidden">Added to your impact tracker!</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
 </html>
