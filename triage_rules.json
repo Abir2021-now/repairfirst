@@ -1,54 +1,108 @@
-{
-  "default": {
-    "category": "General repair",
-    "severity": "Assess",
-    "repairability": 55,
-    "keywords": [],
-    "suggestion": "Describe the symptoms to a qualified repair technician before replacing the item."
+[
+  {
+    "keywords": ["charger", "cable", "usb", "usb-c", "lightning", "cord", "frayed"],
+    "item_name": "Phone / Laptop Charger Cable",
+    "verdict": "Fix",
+    "difficulty": "Easy",
+    "estimated_repair_cost": 3,
+    "estimated_new_cost": 18,
+    "weight_saved_kg": 0.1,
+    "steps": [
+      "Unplug the cable completely before inspecting any exposed wire.",
+      "Wrap frayed insulation snugly with electrical tape or heat-shrink tubing.",
+      "Slip a ballpoint pen spring around the connector base to prevent future bending.",
+      "If bare copper wires are touching or sparking, stop immediately and recycle as e-waste."
+    ],
+    "disposal_note": "If internal wires are severed or exposed copper sparks, drop off at a local e-waste collection bin rather than regular trash."
   },
-  "categories": [
-    {
-      "category": "Battery",
-      "severity": "Moderate",
-      "repairability": 82,
-      "keywords": ["battery", "charge", "charging", "power", "dies quickly", "won't turn on"],
-      "suggestion": "Ask a repair shop to test the battery and charging circuit. A battery replacement is often less costly than replacing the device."
-    },
-    {
-      "category": "Screen",
-      "severity": "Moderate",
-      "repairability": 72,
-      "keywords": ["screen", "display", "cracked", "glass", "touch", "pixels"],
-      "suggestion": "Get a screen replacement quote and check whether the frame or touch function is also damaged."
-    },
-    {
-      "category": "Water damage",
-      "severity": "High",
-      "repairability": 38,
-      "keywords": ["water", "liquid", "wet", "spill", "washed"],
-      "suggestion": "Power it off and unplug it. Avoid charging it; have a technician inspect and clean it as soon as possible."
-    },
-    {
-      "category": "Mechanical",
-      "severity": "Moderate",
-      "repairability": 68,
-      "keywords": ["stuck", "hinge", "button", "broken", "loose", "jammed", "noise"],
-      "suggestion": "Have the moving parts and connections inspected. Stop using it if the damage could cause further breakage."
-    },
-    {
-      "category": "Software or setup",
-      "severity": "Low",
-      "repairability": 90,
-      "keywords": ["software", "update", "slow", "frozen", "crash", "reset", "password"],
-      "suggestion": "Back up important data, then try the manufacturer's troubleshooting steps or ask for a software diagnosis."
-    }
-  ],
-  "item_costs": {
-    "phone": 700,
-    "laptop": 1200,
-    "tablet": 500,
-    "bike": 800,
-    "appliance": 600,
-    "other": 300
+  {
+    "keywords": ["headphone", "earphone", "earbud", "headset", "audio"],
+    "item_name": "Headphones / Earbuds",
+    "verdict": "Fix",
+    "difficulty": "Medium",
+    "estimated_repair_cost": 6,
+    "estimated_new_cost": 35,
+    "weight_saved_kg": 0.2,
+    "steps": [
+      "Clean the audio jack or charging contacts gently with a dry cotton swab.",
+      "Test on a second device to rule out a software or Bluetooth pairing glitch.",
+      "Replace worn ear pads or a detachable cable before assuming the drivers are dead."
+    ],
+    "disposal_note": "Headphones contain lithium-ion batteries and copper magnets—never throw them in household trash; use an e-waste drop-off."
+  },
+  {
+    "keywords": ["chair", "office chair", "leg", "wheel", "caster", "wobbly"],
+    "item_name": "Office Chair / Furniture",
+    "verdict": "Fix",
+    "difficulty": "Easy",
+    "estimated_repair_cost": 8,
+    "estimated_new_cost": 90,
+    "weight_saved_kg": 10.0,
+    "steps": [
+      "Flip the chair over and tighten all hex/Allen bolts connecting the base and armrests.",
+      "Pull out any jammed or cracked caster wheel and snap in a standard replacement.",
+      "Add wood glue or thread-locker to screws that repeatedly loosen."
+    ],
+    "disposal_note": "Separate metal frames from fabric/foam before bulk recycling, or donate repairable frames to a local community workshop."
+  },
+  {
+    "keywords": ["blender", "mixer", "juicer", "blade", "jar"],
+    "item_name": "Kitchen Blender",
+    "verdict": "Fix",
+    "difficulty": "Medium",
+    "estimated_repair_cost": 10,
+    "estimated_new_cost": 45,
+    "weight_saved_kg": 2.2,
+    "steps": [
+      "Unplug and check the bottom reset switch or thermal overload button.",
+      "Inspect the rubber coupling gear and gasket ring for wear—both are cheap drop-in replacements.",
+      "Clear any jammed food debris around the blade shaft with warm soapy water."
+    ],
+    "disposal_note": "Recycle the glass/plastic jar separately and send the motorized base to an e-waste center."
+  },
+  {
+    "keywords": ["kettle", "electric kettle", "boil", "heating"],
+    "item_name": "Electric Kettle",
+    "verdict": "Recycle",
+    "difficulty": "Hard",
+    "estimated_repair_cost": 15,
+    "estimated_new_cost": 22,
+    "weight_saved_kg": 1.1,
+    "steps": [
+      "Check if the issue is just heavy limescale—boil a 1:1 mix of water and white vinegar, then rinse.",
+      "Verify the base contact pins are dry and free of debris.",
+      "If the internal thermostat or heating element is dead, avoid DIY rewiring due to electrical/water hazard."
+    ],
+    "disposal_note": "Bring the dead kettle and power base to a small-appliance e-waste drop-off so copper and stainless steel can be recovered."
+  },
+  {
+    "keywords": ["battery", "laptop battery", "swollen", "bulging", "power bank"],
+    "item_name": "Swollen / Dead Lithium Battery",
+    "verdict": "Recycle",
+    "difficulty": "Hard",
+    "estimated_repair_cost": 25,
+    "estimated_new_cost": 40,
+    "weight_saved_kg": 0.4,
+    "steps": [
+      "Stop using and unplug the device immediately if the battery is swollen or hot.",
+      "Do NOT puncture, bend, or crush the battery casing.",
+      "Store it in a cool, dry place away from flammable materials until you can drop it off safely."
+    ],
+    "disposal_note": "Hazardous e-waste: tape over the metal terminals and take it to a certified battery recycling point."
+  },
+  {
+    "keywords": ["toaster", "iron", "hair dryer", "dryer"],
+    "item_name": "Small Heating Appliance",
+    "verdict": "Recycle",
+    "difficulty": "Hard",
+    "estimated_repair_cost": 18,
+    "estimated_new_cost": 28,
+    "weight_saved_kg": 1.3,
+    "steps": [
+      "Unplug and clear out built-up lint, crumbs, or mineral deposits from vents.",
+      "Test in a different wall outlet to rule out a tripped breaker.",
+      "If internal heating coils fail, replacement parts usually cost nearly as much as a new unit."
+    ],
+    "disposal_note": "Drop off at an electronic waste recycling point rather than landfilling mixed metal and plastic."
   }
-}
+]
