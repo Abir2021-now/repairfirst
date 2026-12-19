@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from app import app, validate_ai_result, match_local_rule
+from app import app, validate_ai_result, match_local_rule, is_damaged_power_cable
 
 
 class RepairFirstTestCase(unittest.TestCase):
@@ -73,6 +73,11 @@ class RepairFirstTestCase(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_ai_result(invalid)
 
+        invalid = dict(valid)
+        invalid["weight_saved_kg"] = float("nan")
+        with self.assertRaises(ValueError):
+            validate_ai_result(invalid)
+
     def test_malformed_ai_result_falls_back_in_api(self):
         with patch("app.GEMINI_API_KEY", "configured"):
             with patch("app.query_gemini", side_effect=ValueError("invalid Gemini JSON")):
@@ -94,25 +99,39 @@ class RepairFirstTestCase(unittest.TestCase):
         self.assertIn(result["source"], ("offline_rules", "offline_rules_default"))
         self.assertTrue(result["professional_assistance"])
 
-    def test_impact_session_persists_and_rejects_invalid_values(self):
-        initial = self.client.get("/api/impact")
-        self.assertEqual(initial.get_json(), {"items": 0, "money": 0, "weight": 0})
+    def test_damaged_power_cable_is_replaced_not_patched(self):
+        self.assertTrue(is_damaged_power_cable("USB-C charger", "frayed near the plug"))
+        self.assertFalse(is_damaged_power_cable("Bluetooth headphones", "left side is quiet"))
 
-        saved = self.client.post(
-            "/api/impact",
-            json={"items": 2, "money": 75.5, "weight": 1.2},
-        )
-        self.assertEqual(saved.status_code, 200)
-        self.assertEqual(
-            self.client.get("/api/impact").get_json(),
-            {"items": 2, "money": 75.5, "weight": 1.2},
-        )
+        with patch("app.GEMINI_API_KEY", "configured"):
+            with patch("app.query_gemini") as gemini:
+                response = self.client.post(
+                    "/api/triage",
+                    json={
+                        "item": "USB-C charger cable",
+                        "issue": "Insulation is frayed near the plug",
+                    },
+                )
 
-        invalid = self.client.post(
+        data = response.get_json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(data["verdict"], "Replace")
+        self.assertEqual(data["weight_saved_kg"], 0)
+        self.assertEqual(data["source"], "offline_rules")
+        self.assertFalse(gemini.called)
+        advice = " ".join(data["steps"]).lower()
+        self.assertIn("stop using", advice)
+        self.assertIn("do not patch", advice)
+        self.assertNotIn("wrap frayed insulation", advice)
+
+    def test_pilot_outcomes_are_not_stored_on_the_server(self):
+        response = self.client.get("/api/impact")
+        self.assertEqual(response.status_code, 404)
+        response = self.client.post(
             "/api/impact",
-            json={"items": -1, "money": "many", "weight": 1},
+            json={"items": 1, "money": 10, "weight": 1},
         )
-        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":
