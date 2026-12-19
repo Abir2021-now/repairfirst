@@ -1,0 +1,54 @@
+{
+  "default": {
+    "category": "General repair",
+    "severity": "Assess",
+    "repairability": 55,
+    "keywords": [],
+    "suggestion": "Describe the symptoms to a qualified repair technician before replacing the item."
+  },
+  "categories": [
+    {
+      "category": "Battery",
+      "severity": "Moderate",
+      "repairability": 82,
+      "keywords": ["battery", "charge", "charging", "power", "dies quickly", "won't turn on"],
+      "suggestion": "Ask a repair shop to test the battery and charging circuit. A battery replacement is often less costly than replacing the device."
+    },
+    {
+      "category": "Screen",
+      "severity": "Moderate",
+      "repairability": 72,
+      "keywords": ["screen", "display", "cracked", "glass", "touch", "pixels"],
+      "suggestion": "Get a screen replacement quote and check whether the frame or touch function is also damaged."
+    },
+    {
+      "category": "Water damage",
+      "severity": "High",
+      "repairability": 38,
+      "keywords": ["water", "liquid", "wet", "spill", "washed"],
+      "suggestion": "Power it off and unplug it. Avoid charging it; have a technician inspect and clean it as soon as possible."
+    },
+    {
+      "category": "Mechanical",
+      "severity": "Moderate",
+      "repairability": 68,
+      "keywords": ["stuck", "hinge", "button", "broken", "loose", "jammed", "noise"],
+      "suggestion": "Have the moving parts and connections inspected. Stop using it if the damage could cause further breakage."
+    },
+    {
+      "category": "Software or setup",
+      "severity": "Low",
+      "repairability": 90,
+      "keywords": ["software", "update", "slow", "frozen", "crash", "reset", "password"],
+      "suggestion": "Back up important data, then try the manufacturer's troubleshooting steps or ask for a software diagnosis."
+    }
+  ],
+  "item_costs": {
+    "phone": 700,
+    "laptop": 1200,
+    "tablet": 500,
+    "bike": 800,
+    "appliance": 600,
+    "other": 300
+  }
+}
