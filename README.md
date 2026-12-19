@@ -1,97 +1,73 @@
-# RepairFirst — Fix vs. Toss Triage
+# RepairFirst
 
-> **Arbiter Hacks V1 — Theme Track: *Rethinking Waste***  
-> Before you toss a broken item, check if it's safe and affordable to fix—or how to recycle it properly.
+RepairFirst is a Flask app for first-pass repair triage. It uses local keyword rules and illustrative cost estimates, with optional Gemini-generated guidance. Triage responses include recommended steps, disposal guidance, and whether professional assistance is recommended. The app also tracks estimated impact in the browser and the user's Flask session.
 
----
+RepairFirst is informational only. It is not a substitute for a qualified repair professional, manufacturer instructions, or local hazardous-waste guidance.
 
-## The Problem
+## Run locally
 
-Every day, people throw away easily repairable items—frayed USB-C cables, wobbly office chairs, jammed blenders, and small appliances—simply because they don't know whether fixing them is safe, cheap, or worth the effort. Most waste apps only focus on **downstream sorting** (which bin to use *after* something becomes trash).
+1. Create and activate a virtual environment.
+2. Install dependencies:
 
-**RepairFirst** intervenes **upstream** with an instant Fix-vs-Toss scorecard that helps prevent avoidable household and electronic waste before it hits the landfill.
+   ```powershell
+   py -m pip install -r requirements.txt
+   ```
 
----
+3. Copy `.env.example` to `.env`. Set `GEMINI_API_KEY` to enable Gemini suggestions; without it, triage uses local rules. Set a random, private `FLASK_SECRET_KEY` for session signing. Do not commit `.env` or expose these values.
+4. Start the development server:
 
-## Key Features
+   ```powershell
+   py app.py
+   ```
 
-* **Instant Fix-vs-Toss Scorecard:** Enter any broken item and issue (or click one of 3 one-click example chips) to get a verdict (`Fix`, `Recycle`, or `Replace`), repair difficulty (`Easy` / `Medium` / `Hard`), and a quick cost comparison (estimated repair vs. buying new).
-* **Safety-First Steps & E-Waste Guidance:** Returns 3–4 concise troubleshooting/repair steps plus clear disposal instructions if an item is hazardous or unrepairable (e.g., swollen batteries or dead heating elements).
-* **AI + Offline Fallback Resilience:** Powered by the **Gemini API free tier** (`gemini-2.5-flash`) with structured JSON output, automatically falling back to a local keyword rules engine (`triage_rules.json`) if the API key is missing, rate-limited, or offline.
-* **Transparent Source Badge:** Every result is clearly labeled `Gemini AI` or `Offline Rules` so users always know where the guidance came from.
-* **Built-In Impact Tracker:** A `localStorage`-backed summary bar tracks **Items Saved**, **Est. Dollars Saved**, and **Waste Diverted (kg)** in real time.
+5. Open <http://127.0.0.1:5000>.
 
----
+The app uses the `gemini-3.5-flash-lite` model. If Gemini is unavailable or returns an invalid response, the app logs the failure and falls back to local rules. The built-in Flask server and debug mode are for local development only; use a production WSGI server and a strong secret key for deployment.
+
+## API
+
+### `POST /api/triage`
+
+Accepts a JSON object with string fields `item` and `issue`. The item is limited to 100 characters and the issue to 1,000 characters.
+
+```json
+{
+  "item": "phone",
+  "issue": "The battery dies quickly and will not hold a charge"
+}
+```
+
+Returns a JSON scorecard containing:
+
+- `verdict`: `Fix`, `Recycle`, or `Replace`
+- `difficulty`: `Easy`, `Medium`, or `Hard`
+- `estimated_repair_cost` and `estimated_new_cost` in illustrative USD
+- `weight_saved_kg`, a rough estimated waste-diversion value
+- `steps` and `disposal_note`
+- `professional_assistance`: whether professional or hazardous-waste handling is recommended
+- `source`: `gemini_ai`, `offline_rules`, or `offline_rules_default`
+
+Missing, incorrectly typed, blank, or overlong fields return `400` with an `error` message.
+
+### `GET /api/impact` and `POST /api/impact`
+
+Impact data (`items`, `money`, and `weight`) is stored in the user's signed Flask session. `GET` returns the current session values, defaulting to zero. `POST` accepts non-negative numeric values for all three fields and returns `400` for invalid data. Session data is per browser session, not a shared or verified account record.
 
 ## Architecture
 
-```text
-repairfirst/
-├── app.py                 # Flask server + /api/triage route (Gemini + JSON fallback)
-├── triage_rules.json      # Local fallback rules, costs, weights & disposal notes
-├── requirements.txt       # Python dependencies
-├── .env                   # Local API key (gitignored)
-├── .gitignore             # Excludes .env, __pycache__, venv/
-├── templates/
-│   └── index.html         # Single-page UI (impact bar, chips, form, scorecard)
-└── static/
-    ├── style.css          # Clean, responsive styling
-    └── app.js             # API calls, scorecard rendering & localStorage tracker
-```
+- `app.py` serves the interface and API, validates request fields and Gemini results, and falls back to local rules if Gemini fails.
+- `triage_rules.json` contains local keyword rules, guidance, cost estimates, and waste estimates.
+- `templates/index.html` and `static/` implement the responsive form, scorecard, and browser-side impact display.
+- `test_app.py` contains backend tests. Run them with:
 
-**How `/api/triage` works:**
+  ```powershell
+  py -m unittest
+  ```
 
-1. Receives `{ "item": "...", "issue": "..." }` via `POST`.
-2. If `GEMINI_API_KEY` is configured, calls `gemini-2.5-flash` requesting strict JSON output matching the scorecard schema.
-3. If the API call fails, rate-limits, or no key is provided, matches keywords against `triage_rules.json` and returns a safe offline fallback with `"source": "offline_rules"`.
+## Limitations and safety
 
----
-
-## Local Setup
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/Abir2021-now/repairfirst.git
-cd repairfirst
-```
-
-### 2. Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Configure your API key *(optional — offline rules work without it)*
-
-Create a `.env` file in the project root:
-
-```text
-GEMINI_API_KEY=your_free_tier_gemini_api_key
-```
-
-### 4. Run the app
-
-```bash
-python app.py
-```
-
-Open `http://127.0.0.1:5000` in your browser.
-
----
-
-## Impact Metrics
-
-RepairFirst is designed around three concrete, measurable outcomes:
-
-1. **Diversion Rate:** Percentage of triaged items where users commit to **Fix** or **Recycle** instead of landfill.
-2. **Estimated Waste Diverted (kg):** Cumulative weight of household items and e-waste kept out of landfills per 100 checks.
-3. **Consumer Savings ($):** Estimated replacement cost avoided by choosing low-cost repairs over buying new.
-
----
-
-## What's Next
-
-* **Photo Upload Triage:** Allow users to snap a photo of a frayed cable or broken appliance part for visual diagnostics.
-* **Local E-Waste Drop-Off Map:** Integrate nearby repair cafés and certified e-waste collection points.
-* **Expanded Rules Database:** Community-contributed repair guides and localized recycling rules.
+- Local triage is keyword-based and can misclassify ambiguous or compound issues. Its default guidance is generic; do not treat it as a definitive safety assessment.
+- Gemini output is schema-validated, but estimates and advice are still generated and may be inaccurate.
+- Impact values are estimates and can be changed by the user; session storage is not an authoritative impact ledger.
+- Cost figures are broad illustrative estimates in USD, not quotes. Waste avoided is a rough proxy, not a measured material footprint.
+- Stop using items that are smoking, hot, leaking, sparking, or have a swollen battery. Avoid DIY work on hazardous or specialized equipment and contact qualified professionals or local hazardous-waste services.
