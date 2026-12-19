@@ -1,110 +1,126 @@
 import json
 import os
 from pathlib import Path
-
-import requests
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 
-
-BASE_DIR = Path(__file__).resolve().parent
-RULES_PATH = BASE_DIR / "triage_rules.json"
-load_dotenv(BASE_DIR / ".env")
+load_dotenv()
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+
+# Load local fallback rules once at startup
+RULES_PATH = Path(__file__).parent / "triage_rules.json"
+with open(RULES_PATH, "r", encoding="utf-8") as f:
+    TRIAGE_RULES = json.load(f)
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = "gemini-2.5-flash"
 
 
-def load_rules():
-    with RULES_PATH.open(encoding="utf-8") as rules_file:
-        return json.load(rules_file)
+def match_local_rule(item: str, issue: str) -> dict:
+    """Keyword fallback against triage_rules.json when AI is unavailable."""
+    combined = f"{item} {issue}".lower()
+    best_match = None
+    best_score = 0
+
+    for rule in TRIAGE_RULES:
+        score = sum(1 for kw in rule["keywords"] if kw in combined)
+        if score > best_score:
+            best_score = score
+            best_match = rule
+
+    if best_match:
+        return {
+            "verdict": best_match["verdict"],
+            "difficulty": best_match["difficulty"],
+            "estimated_repair_cost": best_match["estimated_repair_cost"],
+            "estimated_new_cost": best_match["estimated_new_cost"],
+            "weight_saved_kg": best_match["weight_saved_kg"],
+            "steps": best_match["steps"],
+            "disposal_note": best_match["disposal_note"],
+            "source": "offline_rules",
+        }
+
+    # Generic safe fallback if no keywords match
+    return {
+        "verdict": "Fix",
+        "difficulty": "Medium",
+        "estimated_repair_cost": 10,
+        "estimated_new_cost": 35,
+        "weight_saved_kg": 0.5,
+        "steps": [
+            "Power off and unplug the item before inspecting for loose screws, dust, or debris.",
+            "Search for the exact model number + issue on iFixit or YouTube for a quick teardown guide.",
+            "Check if a local repair shop can quote a fix before buying a replacement.",
+        ],
+        "disposal_note": "If unrepairable, separate removable batteries and recycle electronic parts at an e-waste drop-off.",
+        "source": "offline_rules_default",
+    }
 
 
-def classify_issue(issue, rules):
-    normalized_issue = issue.casefold()
-    for rule in rules["categories"]:
-        if any(keyword in normalized_issue for keyword in rule["keywords"]):
-            return rule
-    return rules["default"]
+def query_gemini(item: str, issue: str) -> dict:
+    """Call Gemini free tier and return a strict JSON scorecard."""
+    from google import genai
+    from google.genai import types
 
+    client = genai.Client(api_key=GEMINI_API_KEY)
 
-def item_cost(item, rules):
-    normalized_item = item.casefold()
-    for name, cost in rules["item_costs"].items():
-        if name != "other" and name in normalized_item:
-            return cost
-    return rules["item_costs"]["other"]
+    prompt = f"""
+You are RepairFirst, a practical waste-prevention assistant.
+A user has a broken item and wants to know whether to Fix, Recycle (e-waste/disposal), or Replace it.
 
+Item: {item}
+Issue: {issue}
 
-def gemini_suggestion(item, issue, category):
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        return None
+Respond ONLY with valid JSON matching these exact keys:
+- "verdict": one of "Fix", "Recycle", or "Replace"
+- "difficulty": one of "Easy", "Medium", or "Hard"
+- "estimated_repair_cost": number (USD, e.g. 5)
+- "estimated_new_cost": number (USD, e.g. 30)
+- "weight_saved_kg": number (estimated kg diverted from landfill if repaired/recycled, e.g. 0.4)
+- "steps": array of 3 to 4 concise, actionable, safety-first steps
+- "disposal_note": one short sentence on how to safely recycle or dispose of it if unrepairable
+"""
 
-    prompt = (
-        "Give one concise, safe repair triage suggestion (maximum 45 words). "
-        "Do not claim certainty or recommend opening hazardous equipment. "
-        f"Item: {item}\nIssue: {issue}\nLikely category: {category}"
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.2,
+        ),
     )
-    try:
-        response = requests.post(
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            "gemini-2.0-flash:generateContent",
-            params={"key": api_key},
-            json={"contents": [{"parts": [{"text": prompt}]}]},
-            timeout=8,
-        )
-        response.raise_for_status()
-        data = response.json()
-        text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        if text:
-            return text[:500]
-    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError):
-        app.logger.warning("Gemini suggestion unavailable; using local triage rules")
-    return None
+
+    data = json.loads(response.text)
+    data["source"] = "gemini_ai"
+    return data
 
 
-@app.get("/")
+@app.route("/")
 def index():
     return render_template("index.html")
 
 
-@app.post("/api/triage")
+@app.route("/api/triage", methods=["POST"])
 def triage():
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return jsonify(error="Send a JSON object with item and issue fields."), 400
+    payload = request.get_json(silent=True) or {}
+    item = (payload.get("item") or "").strip()
+    issue = (payload.get("issue") or "").strip()
 
-    item = payload.get("item")
-    issue = payload.get("issue")
-    if not isinstance(item, str) or not item.strip():
-        return jsonify(error="Enter the item you want to repair."), 400
-    if not isinstance(issue, str) or not issue.strip():
-        return jsonify(error="Describe the problem you are seeing."), 400
-    item = item.strip()[:100]
-    issue = issue.strip()[:1000]
+    if not item or not issue:
+        return jsonify({"error": "Please enter both an item name and the issue."}), 400
 
-    rules = load_rules()
-    match = classify_issue(issue, rules)
-    replacement_cost = item_cost(item, rules)
-    suggestion = gemini_suggestion(item, issue, match["category"]) or match["suggestion"]
-    repair_estimate = round(replacement_cost * (1 - match["repairability"] / 100))
+    # Try Gemini free tier first; seamlessly fall back to local JSON rules
+    if GEMINI_API_KEY:
+        try:
+            result = query_gemini(item, issue)
+            return jsonify(result)
+        except Exception as e:
+            app.logger.warning(f"Gemini API failed, falling back to local rules: {e}")
 
-    return jsonify(
-        item=item,
-        category=match["category"],
-        severity=match["severity"],
-        repairability=match["repairability"],
-        suggestion=suggestion,
-        estimated_repair_cost=repair_estimate,
-        estimated_replacement_cost=replacement_cost,
-        potential_savings=max(replacement_cost - repair_estimate, 0),
-        impact={
-            "estimated_waste_avoided_kg": round(replacement_cost / 100, 1),
-            "note": "Illustrative estimate based on item value; actual material savings vary."
-        },
-    )
+    result = match_local_rule(item, issue)
+    return jsonify(result)
 
 
 if __name__ == "__main__":
-    app.run(debug=os.getenv("FLASK_DEBUG") == "1")
+    app.run(debug=True, port=5000)
