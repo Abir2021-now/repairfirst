@@ -1,356 +1,307 @@
 # RepairFirst 🌱
 
-### Prevent waste before it happens.
+### Before you toss it, check if it's worth fixing.
 
-RepairFirst is a safety-first repair triage web application that helps
-people decide what to do with broken everyday products before throwing
-them away.
+RepairFirst is a safety-conscious repair-triage web application that helps people make a more informed first decision about a broken everyday product: **Fix, Recycle, Replace, or seek further assessment.**
 
-Instead of treating recycling as the first solution after an item
-becomes waste, RepairFirst focuses on **upstream waste prevention**:
-identifying opportunities to extend product lifespans through repair,
-recommending professional assistance when necessary, and guiding users
-toward responsible recycling when repair is unsuitable.
+The project focuses on preventing avoidable waste by encouraging people to consider repair and reuse before discarding an item. When repair is unsuitable, it provides basic disposal and e-waste guidance.
 
-It combines deterministic safety checks, structured local repair rules,
-and optional Gemini AI guidance to provide practical recommendations
-without making AI the final authority on safety.
+RepairFirst combines deterministic keyword-based safety checks, a local JSON ruleset, and optional Google Gemini guidance. AI is not intended to be the final authority on safety.
 
-------------------------------------------------------------------------
+> **Important:** RepairFirst is an experimental, first-pass information tool. It does not diagnose faults, certify that an item is safe, or replace qualified repair professionals, manufacturer instructions, emergency services, or local hazardous-waste guidance.
 
-## The Problem
+---
 
-Many everyday products are discarded simply because people do not know
-whether they are repairable, how much a repair might cost, or where to
-dispose of them responsibly.
+## The problem
 
-This contributes to unnecessary material waste and electronic waste
-(e-waste).
+People often discard products because they do not know:
 
-Existing recycling solutions primarily address waste after disposal.
-RepairFirst takes an earlier approach: helping people make more informed
-decisions before a usable product becomes waste.
+- Whether the item might be repairable.
+- Whether a repair is likely to be simple or require professional help.
+- Whether repair or replacement may be more practical.
+- How to handle an item that should not go into ordinary household waste.
 
-## The Solution
+Discarding a product too early can contribute to unnecessary material consumption and electronic waste. Recycling matters, but extending a product's useful life through appropriate repair and reuse can prevent waste earlier in the product lifecycle.
 
-RepairFirst evaluates a broken item and provides a first-pass
-recommendation based on its condition and available information.
+## The solution
 
-Users receive:
+A user enters the name of a broken item and describes its problem. RepairFirst validates the input, checks for selected safety-related phrases, and then uses local repair rules and optional AI guidance to produce a structured result.
 
--   **Recommended action:** Fix, Recycle, Replace, or Needs assessment.
--   **Safety assessment:** Identifies potentially hazardous conditions.
--   **Confidence level:** High, Medium, or Low, indicating the
-    reliability of the available information.
--   **Repair difficulty:** An illustrative Easy, Medium, or Hard
-    classification.
--   **Cost comparison:** Illustrative repair and replacement estimates
-    when available.
--   **Recommended steps:** Practical, safety-conscious guidance.
--   **Disposal guidance:** Advice for responsible recycling or disposal.
--   **Professional assistance:** An indication of when qualified help is
-    recommended.
+The result can include:
 
-The application also includes a browser-local pilot tracker that records
-triage checks and voluntary, self-reported outcomes without storing item
-descriptions or personal details.
+- **Recommended action:** Fix, Recycle, Replace, or Needs assessment.
+- **Safety status:** A keyword-based indication of whether a supported hazard was detected or whether the description is unclear.
+- **Confidence:** High, Medium, or Low. These are qualitative indicators, not calibrated probabilities.
+- **Repair difficulty:** Easy, Medium, or Hard.
+- **Illustrative estimates:** Repair cost, replacement cost, and estimated material retained, when available.
+- **Recommended steps:** Practical next steps based on the selected rule or AI response.
+- **Disposal guidance:** A short note about recycling or disposal.
+- **Professional assistance:** Whether the result recommends qualified help.
 
-------------------------------------------------------------------------
+The application also includes an optional browser-local pilot tracker. Users can record what happened after an assessment and export an anonymous summary as a CSV file.
 
-## How It Works
+---
 
-RepairFirst follows a safety-first decision pipeline.
+## How it works
 
-``` text
-              User Input
-          Broken Item + Issue
-                  |
-                  v
-          Input Validation
-                  |
-                  v
-        Deterministic Safety
-             Assessment
-                  |
-          +-------+-------+
-          |               |
-       Hazard          No Hazard
-       Detected            |
-          |                v
-          |          Local Rule Matching
-          |                |
-          |         +------+------+
-          |         |             |
-          |       Matched       Unmatched
-          |         |             |
-          |         v             v
-          |      Gemini AI    Needs Assessment
-          |         |
-          |         v
-          |    Schema Validation
-          |         |
-          |    +----+----+
-          |    |         |
-          |   Valid    Invalid/
-          |    |       Unavailable
-          |    |         |
-          |    |         v
-          |    |     Local Rules
-          |    |         |
-          +----+---------+
-                  |
-                  v
-           Final Scorecard
-                  |
-                  v
-         User Reports Outcome
-                  |
-                  v
-          Browser-Local Pilot Log
+The backend uses the following decision flow:
+
+```text
+                  User Input
+             Item name + issue
+                      |
+                      v
+               Input validation
+                      |
+                      v
+          Deterministic safety assessment
+                      |
+          +-----------+------------+
+          |                        |
+   Supported hazard       Historical or negated
+      detected?             symptom detected?
+          |                        |
+         Yes                       Yes
+          |                        |
+          v                        v
+   Safety-first result       Needs assessment
+   (bypasses Gemini)         (uncertainty result)
+          |
+          +-------------------------------+
+                                          |
+                                   No safety result
+                                          |
+                                          v
+                                  Local rule matching
+                                          |
+                              +-----------+-----------+
+                              |                       |
+                         No rule match           Rule matched
+                              |                       |
+                              v                       v
+                       Needs assessment       Damaged cable?
+                                                      |
+                                           +----------+----------+
+                                           |                     |
+                                          Yes                    No
+                                           |                     |
+                                           v                     v
+                                    Local replacement       Gemini configured?
+                                         result                   |
+                                                       +-----------+-----------+
+                                                       |                       |
+                                                      Yes                      No
+                                                       |                       |
+                                                       v                       |
+                                                  Gemini request              |
+                                                       |                       |
+                                                Schema validation              |
+                                                       |                       |
+                                            +----------+----------+             |
+                                            |                     |             |
+                                          Valid             Error/invalid        |
+                                            |                     |             |
+                                            v                     v             v
+                                       AI result             Local rule fallback
+                                            \                     |             /
+                                             \                    |            /
+                                              +-------------------+-----------+
+                                                                  |
+                                                                  v
+                                                          Final scorecard
+                                                                  |
+                                                                  v
+                                                    Optional browser-local outcome
 ```
 
-### Decision Engine
+### 1. Input validation
 
-The backend evaluates requests in the following order:
+The Flask API checks the request content type, JSON body, required fields, input types, and field lengths. The application also limits the maximum request body size.
 
-**1. Deterministic safety assessment**
+### 2. Deterministic safety assessment
 
-Before ordinary repair recommendations or AI processing, the application
-checks for potentially dangerous conditions, including:
+Before ordinary recommendations or Gemini processing, the backend checks for selected phrases associated with conditions such as:
 
--   Damaged or frayed power cables.
--   Exposed electrical conductors.
--   Electrical sparks and arcing.
--   Smoke and burning smells.
--   Unusual overheating.
--   Swollen or leaking batteries.
--   Water-damaged electrical equipment.
+- Damaged or frayed power cables.
+- Exposed electrical conductors and damaged plugs.
+- Electrical sparks or arcing.
+- Smoke, burning smells, or fire risk.
+- Unusual overheating.
+- Swollen or leaking batteries.
+- Water-damaged electrical equipment.
 
-**2. Safety override**
+When a supported hazard is detected, the application returns a safety-focused result without calling Gemini.
 
-When a serious hazard is detected, the deterministic safety assessment
-takes priority over AI and ordinary repair rules.
+The current implementation also treats some historical or negated symptoms as uncertain and returns `Needs assessment`. This is intended to avoid treating an old or absent symptom as proof that an item is safe.
 
-The application provides appropriate stop-use, professional-assistance,
-and hazardous-waste guidance.
+**Known limitation:** the current ordering of historical/negated checks and hazard checks can mishandle descriptions that mention both an old symptom and a separate current hazard. The safety detector is keyword-based and is not a comprehensive hazard-detection system.
 
-**3. Local rule matching**
+### 3. Local rule matching
 
-For recognized products and failure types, RepairFirst evaluates
-structured rules stored in `triage_rules.json`.
+The application loads structured rules from `triage_rules.json`. These rules cover a small set of product categories, including:
 
-The rules include product categories, failure types, matching keywords,
-recommendations, illustrative estimates, and disposal guidance.
+- Phone and laptop charger cables.
+- Headphones and earbuds.
+- Office chairs and furniture.
+- Kitchen blenders.
+- Electric kettles.
+- Lithium batteries.
+- Small heating appliances.
 
-**4. Optional Gemini AI guidance**
+Each rule can provide a recommendation, difficulty, illustrative estimates, steps, and disposal guidance.
 
-For recognized cases that are not intercepted by safety rules,
-RepairFirst can request additional recommendations from Gemini.
+If no local rule matches, the backend returns `Needs assessment` rather than inventing a specific repair recommendation.
 
-Gemini responses are validated on the backend before being returned to
-the user.
+### 4. Optional Gemini guidance
 
-**5. Safe fallback**
+For recognized cases that are not intercepted by the deterministic safety checks or the damaged-cable special case, the application can call the configured Gemini model.
 
-If Gemini is unavailable, authentication fails, a quota is reached, a
-request times out, or the response is invalid, the application falls
-back to local rules.
+The backend asks for a structured JSON response and validates important fields, including:
 
-Unknown or insufficiently understood items receive `Needs assessment`
-instead of an unsupported repair recommendation.
+- Allowed verdict and difficulty values.
+- Number and length of recommended steps.
+- Disposal-note type and length.
+- Boolean type for professional assistance.
+- Numeric estimate bounds and finite values.
+- Null estimates when the verdict is `Needs assessment`.
 
-------------------------------------------------------------------------
+Gemini is optional. Without an API key, the application uses local rules.
 
-## Key Features
+### 5. Fallback behavior
 
-### 1. Safety-First Recommendations
+If the Gemini request fails, times out, returns invalid data, or is unavailable, the application falls back to local rules and can include a user-facing fallback notice.
 
-Safety checks are independent of the AI provider.
+The local rules and safety checks allow the application to demonstrate its core flow without depending on a live AI service.
 
-Hazardous conditions cannot be overridden by an AI-generated repair
-recommendation.
+### 6. Browser-local pilot tracking
 
-### 2. AI + Offline Rules
+After a triage result, a user can optionally report an outcome:
 
-RepairFirst combines optional Gemini guidance with a local keyword-based
-decision engine.
+- Repaired the item.
+- Attempted a repair but it is not fixed.
+- Contacted or visited a repairer.
+- Recycled or handed the item to a recycler.
+- Replaced or discarded the item.
+- Has not acted yet.
 
-This allows recognized cases to receive fallback recommendations when
-the external AI service is unavailable.
+The tracker stores check identifiers and outcome values in the current browser's `localStorage`. It does not send these outcome records to a backend endpoint. Users can export a CSV summary or clear the local records.
 
-The application does not require a Gemini API key to run.
+---
 
-### 3. Confidence and Uncertainty Handling
+## Key features
 
-Recommendations include qualitative confidence levels:
+### Safety-first decision flow
 
--   **High:** Strongly identifiable information and a matching decision.
--   **Medium:** Some relevant evidence, but uncertainty remains.
--   **Low:** Insufficient or unmatched information.
+Selected hazard patterns are checked before ordinary repair recommendations and Gemini processing. A detected supported hazard takes priority over an AI recommendation.
 
-These levels are indicators of information quality, not calibrated
-probabilities.
+### AI with local fallback
 
-### 4. Fix vs. Toss Scorecard
+Gemini can provide additional guidance for recognized cases. Local JSON rules provide a fallback when AI is not configured or cannot return a valid result.
 
-Each assessment presents the recommended action, safety status,
-confidence, difficulty, available cost estimates, troubleshooting steps,
-and disposal guidance.
+### Uncertainty handling
 
-Unavailable estimates are represented as unavailable rather than
-fabricated.
+Unknown or unmatched products receive `Needs assessment` rather than a fabricated repair estimate. Historical and negated symptom descriptions can also receive an uncertainty result.
 
-### 5. Anonymous Browser-Local Pilot Tracking
+### Repair decision scorecard
 
-Users can voluntarily report what happened after receiving a
-recommendation:
+The result brings together the recommended action, safety status, confidence, difficulty, available estimates, next steps, and disposal guidance.
 
--   Repaired the item.
--   Attempted a repair.
--   Contacted or visited a repairer.
--   Recycled the item.
--   Replaced or discarded the item.
--   Have not acted yet.
+### Voluntary pilot outcome tracker
 
-The dashboard displays aggregate counts and allows anonymous CSV export.
+Users can record self-reported outcomes, see basic counts, export a CSV summary, and clear the records stored in their own browser.
 
-### 6. Privacy-Conscious Design
+### Privacy-conscious local tracking
 
-Pilot outcome data is stored in the current browser's `localStorage`.
+The pilot tracker does not store item descriptions or personal details. Its records are browser-specific and are not automatically shared across users or devices.
 
--   Item descriptions are not stored in the pilot log.
--   Personal details are not collected by the pilot tracker.
--   Outcome records are not transmitted to the backend.
--   Users can export aggregate results.
--   Users can clear locally stored pilot data.
+---
 
-Data is browser-specific and is not automatically shared between
-participants or devices.
+## Technology stack
 
-------------------------------------------------------------------------
+| Area | Technology | Purpose |
+|---|---|---|
+| Backend language | Python | Application and decision logic |
+| Web framework | Flask | HTTP routes and JSON API |
+| AI integration | Google Gemini API (`gemini-3.5-flash-lite`) | Optional structured recommendations |
+| Local knowledge base | JSON | Product and failure-type rules |
+| Frontend structure | HTML5 | Application interface |
+| Styling | CSS3 | Responsive visual presentation |
+| Client-side behavior | Vanilla JavaScript | API requests, scorecard rendering, and pilot tracking |
+| Browser persistence | `localStorage` | Local pilot outcome records |
+| Backend tests | Python `unittest` | Automated tests |
+| Configuration | `python-dotenv` | Environment-variable loading |
 
-## Technology Stack
+### Why this architecture?
 
-  -----------------------------------------------------------------------
-  Component               Technology              Purpose
-  ----------------------- ----------------------- -----------------------
-  Backend                 Python                  Application logic and
-                                                  decision processing
+The project uses a small Flask application and a JSON ruleset to keep the prototype understandable and easy to run. Deterministic checks handle selected safety-related patterns before optional AI processing. Gemini adds flexibility for recognized cases, while server-side validation and local fallback reduce dependence on a successful AI response.
 
-  Web framework           Flask                   HTTP routes and API
+This is a prototype architecture, not a claim of production-scale infrastructure.
 
-  AI integration          Google Gemini API       Optional repair
-                                                  guidance
+---
 
-  Offline decision engine Python + JSON           Local rule-based
-                                                  recommendations
+## Project structure
 
-  Frontend                HTML5                   Application structure
-
-  Styling                 CSS3                    Responsive interface
-
-  Client-side logic       Vanilla JavaScript      Form handling and pilot
-                                                  tracking
-
-  Local persistence       Browser localStorage    Pilot outcome records
-
-  Testing                 Python unittest         Backend and
-                                                  decision-engine tests
-
-  Configuration           python-dotenv           Environment-variable
-                                                  management
-  -----------------------------------------------------------------------
-
-### AI Model
-
-The current Gemini integration uses:
-
-`gemini-3.5-flash-lite`
-
-Gemini is optional. The application can operate using local rules
-without an API key.
-
-------------------------------------------------------------------------
-
-## Project Structure
-
-``` text
+```text
 repairfirst/
-│
 ├── app.py
-│   └── Flask application, API endpoints,
-│       safety assessment, decision engine,
-│       AI integration and validation
-│
+│   └── Flask routes, input validation, safety assessment,
+│       local decision logic, Gemini integration, and fallback
 ├── triage_rules.json
-│   └── Structured local product rules,
-│       failure categories, recommendations
-│       and illustrative estimates
-│
+│   └── Structured local product and failure rules
 ├── test_app.py
-│   └── Automated backend and decision-engine tests
-│
+│   └── Backend and decision-engine unit tests
 ├── templates/
 │   └── index.html
 │       └── Main application interface
-│
 ├── static/
 │   ├── style.css
-│   │   └── Responsive application styling
-│   │
+│   │   └── Application styling
 │   └── app.js
-│       └── Frontend logic, API communication,
-│           scorecard rendering and pilot tracking
-│
+│       └── API interaction, result rendering, and local pilot tracker
 ├── .env.example
 │   └── Example environment configuration
-│
 ├── .gitignore
-│   └── Files excluded from version control
-│
 ├── requirements.txt
-│   └── Python dependencies
-│
 └── README.md
 ```
 
-------------------------------------------------------------------------
+---
 
-## Installation and Setup
+## Getting started
 
 ### Requirements
 
--   Python 3.10 or newer.
--   pip.
--   A modern web browser.
--   Gemini API key (optional).
+- Python 3.10 or newer.
+- pip.
+- A modern web browser.
+- A Gemini API key is optional.
 
 ### 1. Clone the repository
 
-``` bash
+```bash
 git clone https://github.com/Abir2021-now/repairfirst.git
 cd repairfirst
 ```
 
 ### 2. Create a virtual environment
 
-**Windows (PowerShell):**
+**Windows PowerShell:**
 
-``` powershell
+```powershell
 py -m venv .venv
-.venv\\Scripts\\Activate.ps1
+.venv\Scripts\Activate.ps1
 ```
 
 **macOS / Linux:**
 
-``` bash
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
 ### 3. Install dependencies
 
-``` bash
+```bash
 python -m pip install -r requirements.txt
 ```
 
@@ -358,281 +309,214 @@ python -m pip install -r requirements.txt
 
 Copy `.env.example` to `.env`.
 
-Windows PowerShell:
+**Windows PowerShell:**
 
-``` powershell
+```powershell
 Copy-Item .env.example .env
 ```
 
-Configure your `.env` file:
+Add your Gemini API key if you want to enable AI guidance:
 
-``` env
+```env
 GEMINI_API_KEY=your_gemini_api_key
-
 FLASK_DEBUG=0
 ```
 
-The Gemini API key is optional. Leave it empty to use local rules only.
+The API key is optional. If it is absent, RepairFirst uses local rules for supported cases.
 
-**Security:** Never commit your `.env` file or expose your API key in
-frontend code or public repositories.
+**Security:** Never commit `.env`, expose an API key in frontend code, or publish secrets in the repository.
 
 ### 5. Run the application
 
-``` bash
+```bash
 python app.py
 ```
 
-Open the application at:
+Open:
 
+```text
 http://127.0.0.1:5000/
+```
 
-------------------------------------------------------------------------
+---
 
-## API Documentation
+## API
 
-### POST `/api/triage`
+### `POST /api/triage`
 
-Evaluates a broken item and returns a structured recommendation.
+Accepts an item and issue description and returns a structured triage result.
 
-**Request headers:**
+**Request header:**
 
-``` http
+```http
 Content-Type: application/json
 ```
 
-**Request body:**
+**Example request:**
 
-``` json
+```json
 {
   "item": "phone",
   "issue": "The battery dies quickly and will not hold a charge"
 }
 ```
 
-**Input validation:**
+**Input constraints in the current implementation:**
 
-  Field          Requirement
-  -------------- -------------------------------------------
-  item           Required string, maximum 100 characters
-  issue          Required string, maximum 1,000 characters
-  Content-Type   application/json
-  Request body   Maximum 16 KB
+| Field | Requirement |
+|---|---|
+| `item` | Required string, maximum 100 characters |
+| `issue` | Required string, maximum 1,000 characters |
+| Request body | Maximum 16 KB |
+| Content type | `application/json` |
 
-Malformed JSON, invalid input types, missing fields, oversized requests,
-and excessive request rates are handled with appropriate HTTP error
-responses.
+The API handles malformed JSON, invalid field types, missing or empty fields, oversized requests, and rate-limited requests with error responses.
 
-### Response Structure
+### Response fields
 
-A successful response contains a scorecard with the following fields:
+A successful response can include:
 
-  Field                       Description
-  --------------------------- --------------------------------------------------
-  `verdict`                   Fix, Recycle, Replace, or Needs assessment
-  `difficulty`                Easy, Medium, or Hard
-  `estimated_repair_cost`     Illustrative repair estimate in USD
-  `estimated_new_cost`        Illustrative replacement estimate in USD
-  `weight_saved_kg`           Rough estimated material-retention value
-  `steps`                     Recommended actions
-  `disposal_note`             Responsible disposal guidance
-  `professional_assistance`   Whether professional help is recommended
-  `source`                    Gemini or local rule source
-  `confidence`                High, Medium, or Low
-  `safety_status`             Safety assessment result
-  `reason`                    Explanation of the recommendation
-  `fallback_notice`           Optional explanation when Gemini fallback occurs
+| Field | Description |
+|---|---|
+| `verdict` | `Fix`, `Recycle`, `Replace`, or `Needs assessment` |
+| `difficulty` | `Easy`, `Medium`, or `Hard` |
+| `estimated_repair_cost` | Illustrative repair estimate in USD, or `null` |
+| `estimated_new_cost` | Illustrative replacement estimate in USD, or `null` |
+| `weight_saved_kg` | Illustrative material-retention estimate in kg, or `null` |
+| `steps` | Recommended actions |
+| `disposal_note` | Disposal or recycling guidance |
+| `professional_assistance` | Whether professional assistance is recommended |
+| `source` | `gemini_ai`, `offline_rules`, or `offline_rules_default` |
+| `confidence` | Qualitative `High`, `Medium`, or `Low` indicator |
+| `safety_status` | Safety-check outcome |
+| `reason` | Explanation of the recommendation |
+| `fallback_notice` | Optional message explaining an AI fallback |
 
-Unavailable numeric estimates are represented as `null`.
+**Safety status values currently returned by the backend:**
 
-**Possible source values:**
+- `Hazard detected`
+- `Safety status unclear`
+- `No serious hazard identified`
+- `No serious hazard detected`
 
--   `gemini_ai`
--   `offline_rules`
--   `offline_rules_default`
+The last two values are produced by different local-rule paths. They should not be interpreted as a safety certification. In particular, an unmatched item can still have an unknown real-world hazard.
 
-**Possible safety status values:**
+Unavailable numeric estimates are represented as JSON `null`.
 
--   `Hazard detected`
--   `No serious hazard identified`
+---
 
-------------------------------------------------------------------------
+## Running tests
 
-## Running Tests
+Run the test suite from the repository root:
 
-RepairFirst includes automated tests using Python's built-in `unittest`
-framework.
-
-Run the test suite from the project root:
-
-``` bash
+```bash
 python -m unittest
 ```
 
-The tests cover:
+The tests use Python's built-in `unittest` framework. Gemini calls are mocked in relevant tests, so a live API key is not required for the test suite.
 
--   Input validation and malformed requests.
--   Request size restrictions.
--   Unknown and ambiguous items.
--   Deterministic safety detection.
--   Safety overrides.
--   Damaged cable handling.
--   Local rule matching.
--   Gemini response validation.
--   Invalid AI responses and fallback behavior.
--   API timeout handling.
--   Rate limiting.
--   Browser-local pilot tracking boundaries.
+The current tests cover areas including:
 
-External Gemini requests are mocked in the tests, so a real API key is
-not required to run the test suite.
+- Required fields and invalid input types.
+- Malformed JSON and incorrect content types.
+- Input and request-size limits.
+- Unknown and ambiguous items.
+- Local rule matching.
+- Selected deterministic safety patterns and safety overrides.
+- Historical and negated symptom handling.
+- Damaged power-cable replacement behavior.
+- Gemini response schema validation.
+- Invalid AI response fallback.
+- Timeout handling and stable error messages.
+- In-memory rate limiting.
+- Browser-local pilot tracking boundaries.
 
-------------------------------------------------------------------------
+Passing unit tests demonstrate the tested code paths only. They do not prove that every real-world hazard phrase is detected or that all frontend behavior has been tested.
 
-## Environmental Impact and Measurement
+---
 
-RepairFirst aims to reduce unnecessary waste by encouraging appropriate
-repair and responsible recycling decisions before disposal.
+## Environmental impact and SDG alignment
 
-Its pilot tracker distinguishes between assessments and user-reported
-outcomes.
+RepairFirst aligns with **UN Sustainable Development Goal 12: Responsible Consumption and Production**, particularly **Target 12.5**, which calls for substantially reducing waste generation through prevention, reduction, recycling, and reuse.
 
-### Pilot metrics
+The project's intended contribution is to encourage people to consider suitable repair and reuse before replacing or discarding products, while directing unsuitable items toward more responsible disposal.
 
-  -----------------------------------------------------------------------
-  Metric                              Meaning
-  ----------------------------------- -----------------------------------
-  Triage checks                       Total completed assessments
+### What the prototype can measure
 
-  Reported fixed                      Items users report repairing
+The browser-local pilot tracker can count:
 
-  Repair attempts                     Users who attempted repair but did
-                                      not fix the item
+- Triage checks.
+- User-reported repairs.
+- User-reported repair attempts.
+- Reported repairer contacts.
+- User-reported recycling.
+- Reported replacements or discards.
+- Outcomes that are still pending.
 
-  Repairer contacts                   Users who contacted or visited a
-                                      repairer
-
-  Reported recycled                   Items users report handing to a
-                                      recycler
-
-  Replacements                        Items users report replacing or
-                                      discarding
-
-  Pending outcomes                    Checks with no action reported yet
-  -----------------------------------------------------------------------
-
-### Measuring progress
-
-Potential indicators include:
-
-**Reported repair rate**
-
-Reported fixed items divided by checks with reported outcomes.
-
-**Reported recycling rate**
-
-Reported recycled items divided by checks with reported outcomes.
-
-**Reported repair/recycling share**
-
-Reported fixed plus reported recycled items divided by checks with
-reported outcomes.
-
-These indicators should always be reported alongside their sample size
-and denominator.
+These are **self-reported pilot indicators**, not independently verified environmental outcomes.
 
 ### Measurement limitations
 
--   Outcomes are voluntary and self-reported.
--   Results are not independently verified.
--   Browser-local records do not represent a shared population dataset.
--   A completed triage check does not mean waste was prevented.
--   Recycling is different from preventing waste.
--   Estimated material weight is not measured waste diversion.
--   Cost estimates are illustrative USD values, not verified savings or
-    local market quotations.
+- A triage check does not prove that waste was prevented.
+- A reported repair is not independently verified.
+- A recycled item is not the same as an item whose disposal was prevented.
+- Browser-local data is not a shared dataset across participants.
+- Estimated material retained is not measured waste diversion.
+- Cost and weight figures are illustrative values from rules or AI output, not verified savings.
+- Cost estimates are expressed in USD and are not local market quotations.
 
-RepairFirst does not claim independently verified environmental impact
-by default.
+The project should not claim a measured amount of waste prevented unless that amount is supported by a transparent, verifiable measurement method.
 
-------------------------------------------------------------------------
+---
 
-## Security, Safety and Privacy
+## Safety, security, privacy, and limitations
 
-RepairFirst is designed as an informational first-pass triage tool.
+### Safety limitations
 
-Important safeguards include:
+RepairFirst is an informational prototype. Its deterministic safety assessment relies on a finite set of keyword patterns. It can miss hazards, misunderstand context, or classify mixed descriptions incorrectly.
 
--   Deterministic safety checks before AI processing.
--   Server-side validation of AI responses.
--   Request size and input-length limits.
--   Rate limiting.
--   AI request timeout handling.
--   Controlled user-facing error messages.
--   Environment-based API key management.
--   Safe DOM rendering of generated text.
--   Browser-local pilot data handling.
+A result that says no supported hazard was identified **does not mean the product is safe**. Do not use the application as the sole basis for handling electrical faults, damaged batteries, smoke, fire, chemical leakage, or other dangerous conditions.
 
-### Important safety warning
+Stop using an item that is smoking, sparking, unusually hot, leaking, or has a swollen battery. Avoid DIY handling of hazardous electrical equipment or damaged lithium-ion batteries. Follow manufacturer instructions, qualified professional advice, local emergency guidance, and applicable hazardous-waste rules.
 
-RepairFirst does not replace:
+### Engineering limitations
 
--   Qualified repair professionals.
--   Manufacturer repair instructions.
--   Electrical safety standards.
--   Certified battery and e-waste handling services.
--   Local hazardous-waste regulations.
+- Local product coverage is limited to the rules in `triage_rules.json`.
+- Keyword matching is not a full diagnostic system and can miss context or compound faults.
+- Gemini output may be inaccurate even when it passes schema validation.
+- Cost and material estimates are illustrative and may not reflect local conditions.
+- The in-memory rate limiter is process-local. It is not a shared rate-limiting mechanism for multi-worker or distributed deployments.
+- The pilot tracker is browser-specific and does not provide centralized analytics.
+- The application does not currently verify repair outcomes or connect users to verified local repair and recycling services.
+- The project has not been established as a production-grade or independently safety-certified service.
 
-Stop using an item that is smoking, sparking, unusually hot, leaking, or
-has a swollen battery.
+### Privacy notes
 
-Do not attempt DIY repairs on hazardous electrical equipment or damaged
-lithium-ion batteries.
+The pilot tracker stores outcome records in the user's browser using `localStorage`. The records contain generated check identifiers and outcome values, not item descriptions or personal details. They are not sent to the Flask backend by the current tracker implementation. Clearing browser storage or using another browser/device can affect the locally stored records.
 
-Follow appropriate local emergency and hazardous-waste guidance.
+---
 
-------------------------------------------------------------------------
+## Future improvements
 
-## Limitations and Future Development
+Potential next steps include:
 
-RepairFirst is currently a lightweight first-pass triage application.
+1. Correctly prioritize current hazards when descriptions also mention historical symptoms.
+2. Expand safety regression tests to verify complete API behavior and Gemini bypass for each supported hazard category.
+3. Make uncertain safety states more prominent in the user interface.
+4. Expand product and failure coverage with reviewed, traceable repair guidance.
+5. Add structured follow-up questions for ambiguous cases.
+6. Explore verified local repair and recycling directories.
+7. Develop privacy-conscious, shared impact measurement with clear consent and verification.
+8. Improve localization of cost estimates and disposal guidance.
 
-Known limitations include:
+These are future improvements, not claims about functionality already implemented.
 
--   Local matching relies on a limited keyword-based ruleset.
--   Ambiguous and compound failures may require further assessment.
--   Gemini-generated recommendations and estimates may be inaccurate
-    despite schema validation.
--   Cost and material estimates are illustrative.
--   The application does not currently verify repair outcomes.
--   Pilot records are local to each browser.
--   The current in-memory rate limiter is process-local and is not
-    suitable as a shared rate-limiting solution for multi-worker
-    production deployments.
--   Local repair and recycling service discovery is not currently
-    implemented.
+---
 
-Potential future improvements:
-
-1.  Expand the product and failure-category knowledge base.
-2.  Improve diagnosis through structured follow-up questions.
-3.  Introduce verified local repair and recycling service directories.
-4.  Develop more defensible environmental impact measurement.
-5.  Add broader language support.
-6.  Integrate reliable product-specific repair documentation.
-7.  Introduce shared pilot analytics with appropriate privacy
-    safeguards.
-
-Future improvements will prioritize recommendation reliability, safety,
-and measurable environmental outcomes.
-
-------------------------------------------------------------------------
-
-## Project Philosophy
+## Project philosophy
 
 **Don't throw it away before understanding whether it can be saved.**
 
-RepairFirst aims to make responsible repair and disposal decisions
-easier, safer, and more accessible.
+RepairFirst is a small step toward making repair, reuse, and responsible disposal easier to consider before a product becomes waste.
 
-Before you toss it, check if it's worth fixing.
+**Before you toss it, check if it's worth fixing.**
