@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -36,12 +37,66 @@ _rate_limit_calls = defaultdict(list)
 def assess_safety(item: str, issue: str) -> dict | None:
     combined = f"{item} {issue}".lower()
 
+    negated_patterns = (
+        r"\b(?:not|isn't|doesn't|is no longer)\s+(?:currently\s+)?"
+        r"(?:smoking|smoke|sparking|leaking|overheating|on fire|hot)\b",
+        r"\b(?:no longer|never)\s+(?:smoking|smokes|sparking|sparks|leaking|overheating)\b",
+    )
+    historical_patterns = (
+        r"\b(?:last|previous)\s+(?:year|month|week|day)\b",
+        r"\b(?:previously|in the past|once|used to|ago)\b",
+        r"\b(?:was|were|had)\s+(?:swollen|bulging|smoking|leaking|sparking|overheating)\b",
+        r"\bsparked\s+(?:previously|before|once)\b",
+    )
+    explicitly_negated = any(re.search(pattern, combined) for pattern in negated_patterns)
+    clearly_historical = any(re.search(pattern, combined) for pattern in historical_patterns)
+    current_marker = any(
+        marker in combined
+        for marker in (
+            "right now",
+            "currently",
+            "at the moment",
+            "is smoking",
+            "is sparking",
+            "is leaking",
+            "is swollen",
+            "is overheating",
+        )
+    )
+
+    if (explicitly_negated or clearly_historical) and not current_marker:
+        return {
+            "verdict": "Needs assessment",
+            "difficulty": "Medium",
+            "estimated_repair_cost": None,
+            "estimated_new_cost": None,
+            "weight_saved_kg": None,
+            "steps": [
+                "Do not assume the item is safe based only on an older or currently absent symptom.",
+                "Stop using the item if any smoke, smell, heat, leakage, swelling, sparking, or arcing returns.",
+                "Describe the exact product and what happened most recently before attempting inspection.",
+                "Arrange professional assessment if the item has electrical, battery, or fire damage.",
+            ],
+            "disposal_note": "If the item is unsafe or cannot be assessed, use a qualified repair shop or local hazardous-waste and e-waste service.",
+            "professional_assistance": True,
+            "source": "offline_rules",
+            "confidence": "Low",
+            "safety_status": "Safety status unclear",
+            "reason": "The description refers to an old or no-longer-present symptom, so current safety cannot be confirmed.",
+        }
+
     hazard_patterns = {
         "damaged_power_cable": (
-            ("cable", "cord", "charger", "usb", "power lead", "plug"),
+            ("cable", "cord", "charger", "usb", "power lead", "plug", "wire", "wiring"),
             (
                 "fray", "frayed", "exposed wire", "exposed copper", "bare wire",
                 "damaged insulation", "cracked insulation", "chewed",
+                "exposed wiring", "wire insulation is peeling", "insulation is peeling",
+                "peeling insulation", "damaged plug", "damaged plug body",
+                "loose charging plug", "loose plug", "loose electrical connection",
+                "charging plug is loose", "power plug has exposed wires",
+                "wire is exposed", "insulation is damaged",
+                "plug body is damaged",
             ),
         ),
         "electrical_arcing": (
@@ -49,6 +104,9 @@ def assess_safety(item: str, issue: str) -> dict | None:
             (
                 "sparking", "sparked", "spark", "arcing", "electric shock",
                 "shocked", "short circuit", "short-circuited",
+                "loose plug", "charging plug is loose",
+                "loose electrical connection", "power plug has exposed wires",
+                "exposed wiring",
             ),
         ),
         "smoke_or_fire": (
@@ -56,15 +114,26 @@ def assess_safety(item: str, issue: str) -> dict | None:
             (
                 "smoke", "smoking", "burning smell", "burnt smell",
                 "on fire", "catching fire", "flames",
+                "smell something burning", "smells like something is burning",
+                "smell burning", "burning odor", "burnt odor",
+                "fire risk", "risk of fire", "could catch fire", "may catch fire",
             ),
         ),
         "overheating": (
             ("",),
-            ("overheat", "overheated", "over heating", "unusually hot", "burning hot"),
+            (
+                "overheat", "overheated", "over heating", "dangerous overheating",
+                "unusually hot", "burning hot", "dangerously hot",
+                "extremely hot", "excessively hot", "excessive heat",
+            ),
         ),
         "swollen_battery": (
             ("battery", "phone", "laptop", "power bank", "device"),
-            ("swollen", "swelling", "bulging", "puffy", "bloated"),
+            (
+                "swollen", "swelling", "bulging", "puffy", "bloated",
+                "damaged battery", "puffed", "battery is puffed",
+                "battery is damaged",
+            ),
         ),
         "leaking_battery": (
             ("battery", "phone", "laptop", "power bank", "device"),
