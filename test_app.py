@@ -109,6 +109,79 @@ class RepairFirstTestCase(unittest.TestCase):
                 self.assertTrue(response.get_json()["professional_assistance"])
                 self.assertFalse(gemini.called)
 
+    def test_burning_and_fire_descriptions_are_hazards(self):
+        for item, issue in (
+            ("toaster", "I smell something burning"),
+            ("hair dryer", "burning odor"),
+            ("kettle", "smells like something is burning"),
+            ("lamp", "there is an explicit fire risk"),
+        ):
+            with self.subTest(item=item, issue=issue):
+                self.assertIsNotNone(assess_safety(item, issue))
+                with patch("app.GEMINI_API_KEY", "configured"):
+                    with patch("app.query_gemini") as gemini:
+                        response = self.client.post(
+                            "/api/triage",
+                            json={"item": item, "issue": issue},
+                        )
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(gemini.called)
+                self.assertEqual(response.get_json()["safety_status"], "Hazard detected")
+
+    def test_exposed_and_damaged_wiring_is_a_hazard(self):
+        for item, issue in (
+            ("lamp", "lamp wire is exposed"),
+            ("appliance", "exposed wiring"),
+            ("charger", "power plug has exposed wires"),
+            ("charger", "wire insulation is peeling"),
+            ("cable", "wire insulation is damaged"),
+        ):
+            with self.subTest(item=item, issue=issue):
+                self.assertIsNotNone(assess_safety(item, issue))
+
+    def test_loose_or_damaged_plugs_are_hazards(self):
+        for item, issue in (
+            ("phone charger", "charging plug is loose"),
+            ("power cable", "the plug body is damaged"),
+            ("extension lead", "loose electrical connection"),
+        ):
+            with self.subTest(item=item, issue=issue):
+                self.assertIsNotNone(assess_safety(item, issue))
+
+    def test_historical_and_negated_descriptions_are_uncertain(self):
+        for item, issue in (
+            ("phone", "battery was swollen last year"),
+            ("kettle", "not smoking now"),
+            ("cable", "the cable sparked previously"),
+        ):
+            with self.subTest(item=item, issue=issue):
+                with patch("app.GEMINI_API_KEY", "configured"):
+                    with patch("app.query_gemini") as gemini:
+                        response = self.client.post(
+                            "/api/triage",
+                            json={"item": item, "issue": issue},
+                        )
+                data = response.get_json()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(data["verdict"], "Needs assessment")
+                self.assertEqual(data["confidence"], "Low")
+                self.assertEqual(data["safety_status"], "Safety status unclear")
+                self.assertTrue(data["professional_assistance"])
+                self.assertFalse(gemini.called)
+
+    def test_battery_and_overheating_descriptions_are_hazards(self):
+        for item, issue in (
+            ("phone", "battery is puffed"),
+            ("laptop", "battery is damaged"),
+            ("charger", "the charger is dangerously hot"),
+            ("kettle", "excessive heat while heating"),
+        ):
+            with self.subTest(item=item, issue=issue):
+                self.assertIsNotNone(assess_safety(item, issue))
+
+    def test_ordinary_hot_description_is_not_everywhere_hazard(self):
+        self.assertIsNone(assess_safety("coffee mug", "the mug is hot"))
+
     def test_wrong_content_type_returns_415(self):
         response = self.client.post(
             "/api/triage",
