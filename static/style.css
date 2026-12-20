@@ -160,6 +160,12 @@ textarea:focus {
   outline-offset: -1px;
 }
 
+select:focus,
+button:focus-visible {
+  outline: 3px solid #55a67e;
+  outline-offset: 2px;
+}
+
 button[type="submit"] {
   width: 100%;
   padding: 0.75rem;
@@ -221,6 +227,24 @@ button:disabled {
   color: var(--replace-text);
 }
 
+.badge-assessment {
+  background: #e7ecf8;
+  color: #46557a;
+}
+
+.result-context {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.reason-note {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
 .source-tag {
   font-size: 0.8rem;
   color: var(--muted);
@@ -231,7 +255,7 @@ button:disabled {
 
 .meta-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
   background: var(--bg);
   border-radius: 8px;
@@ -329,4 +353,19 @@ h3 {
   font-size: 0.9rem;
   color: var(--fix-text);
   font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .impact-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .meta-grid,
+  .result-context {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .meta-grid {
+    text-align: left;
+  }
 }
