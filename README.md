@@ -46,73 +46,8 @@ The application also includes an optional browser-local pilot tracker. Users can
 
 The backend uses the following decision flow:
 
-```text
-                  User Input
-             Item name + issue
-                      |
-                      v
-               Input validation
-                      |
-                      v
-          Deterministic safety assessment
-                      |
-          +-----------+------------+
-          |                        |
-   Supported hazard       Historical or negated
-      detected?             symptom detected?
-          |                        |
-         Yes                       Yes
-          |                        |
-          v                        v
-   Safety-first result       Needs assessment
-   (bypasses Gemini)         (uncertainty result)
-          |
-          +-------------------------------+
-                                          |
-                                   No safety result
-                                          |
-                                          v
-                                  Local rule matching
-                                          |
-                              +-----------+-----------+
-                              |                       |
-                         No rule match           Rule matched
-                              |                       |
-                              v                       v
-                       Needs assessment       Damaged cable?
-                                                      |
-                                           +----------+----------+
-                                           |                     |
-                                          Yes                    No
-                                           |                     |
-                                           v                     v
-                                    Local replacement       Gemini configured?
-                                         result                   |
-                                                       +-----------+-----------+
-                                                       |                       |
-                                                      Yes                      No
-                                                       |                       |
-                                                       v                       |
-                                                  Gemini request              |
-                                                       |                       |
-                                                Schema validation              |
-                                                       |                       |
-                                            +----------+----------+             |
-                                            |                     |             |
-                                          Valid             Error/invalid        |
-                                            |                     |             |
-                                            v                     v             v
-                                       AI result             Local rule fallback
-                                            \                     |             /
-                                             \                    |            /
-                                              +-------------------+-----------+
-                                                                  |
-                                                                  v
-                                                          Final scorecard
-                                                                  |
-                                                                  v
-                                                    Optional browser-local outcome
-```
+<img width="1720" height="2898" alt="image" src="https://github.com/user-attachments/assets/6c2c6446-afca-431a-b244-b394f8f97fdd" />
+
 
 ### 1. Input validation
 
@@ -430,6 +365,9 @@ The current tests cover areas including:
 - Timeout handling and stable error messages.
 - In-memory rate limiting.
 - Browser-local pilot tracking boundaries.
+- Automated tests cover supported hazard patterns, historical and negated descriptions, unknown items, API validation, rate limiting, and Gemini fallback behavior.
+- These tests do not establish that every possible natural-language description will be classified correctly.
+- Safety assessments are limited to the patterns implemented in the current application.
 
 Passing unit tests demonstrate the tested code paths only. They do not prove that every real-world hazard phrase is detected or that all frontend behavior has been tested.
 
@@ -489,6 +427,8 @@ Stop using an item that is smoking, sparking, unusually hot, leaking, or has a s
 - The pilot tracker is browser-specific and does not provide centralized analytics.
 - The application does not currently verify repair outcomes or connect users to verified local repair and recycling services.
 - The project has not been established as a production-grade or independently safety-certified service.
+
+- **Historical/current symptom interaction:** Historical or negated symptom detection currently runs before the general hazard-pattern checks. A description containing both an older symptom and a separate current hazard may therefore return `Needs assessment` rather than `Hazard detected`. This is a known limitation of the current rule ordering.
 
 ### Privacy notes
 
