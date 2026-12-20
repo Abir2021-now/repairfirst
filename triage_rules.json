@@ -1,5 +1,7 @@
 [
   {
+    "category": "power accessory",
+    "failure_types": ["damaged cable", "frayed insulation", "exposed conductor"],
     "keywords": ["charger", "cable", "usb", "usb-c", "lightning", "cord", "frayed"],
     "item_name": "Phone / Laptop Charger Cable",
     "verdict": "Replace",
@@ -16,6 +18,8 @@
     "disposal_note": "Recycle the damaged cable only through a local e-waste collection point that accepts cables; do not assume curbside recycling accepts it."
   },
   {
+    "category": "personal audio",
+    "failure_types": ["no audio", "pairing issue", "worn ear pads", "detachable cable"],
     "keywords": ["headphone", "earphone", "earbud", "headset", "audio"],
     "item_name": "Headphones / Earbuds",
     "verdict": "Fix",
@@ -31,6 +35,8 @@
     "disposal_note": "Headphones contain lithium-ion batteries and copper magnets—never throw them in household trash; use an e-waste drop-off."
   },
   {
+    "category": "furniture",
+    "failure_types": ["loose fasteners", "wobbly base", "cracked caster", "jammed caster"],
     "keywords": ["chair", "office chair", "leg", "wheel", "caster", "wobbly"],
     "item_name": "Office Chair / Furniture",
     "verdict": "Fix",
@@ -46,6 +52,8 @@
     "disposal_note": "Separate metal frames from fabric/foam before bulk recycling, or donate repairable frames to a local community workshop."
   },
   {
+    "category": "kitchen appliance",
+    "failure_types": ["jammed blade", "leaking gasket", "worn coupling", "reset switch"],
     "keywords": ["blender", "mixer", "juicer", "blade", "jar"],
     "item_name": "Kitchen Blender",
     "verdict": "Fix",
@@ -61,6 +69,8 @@
     "disposal_note": "Recycle the glass/plastic jar separately and send the motorized base to an e-waste center."
   },
   {
+    "category": "heating appliance",
+    "failure_types": ["limescale", "power base issue", "dead thermostat", "failed heating element"],
     "keywords": ["kettle", "electric kettle", "boil", "heating"],
     "item_name": "Electric Kettle",
     "verdict": "Recycle",
@@ -76,6 +86,8 @@
     "disposal_note": "Bring the dead kettle and power base to a small-appliance e-waste drop-off so copper and stainless steel can be recovered."
   },
   {
+    "category": "lithium battery",
+    "failure_types": ["swelling", "leaking", "dead battery", "bulging battery"],
     "keywords": ["battery", "laptop battery", "swollen", "bulging", "power bank"],
     "item_name": "Swollen / Dead Lithium Battery",
     "verdict": "Recycle",
@@ -91,6 +103,8 @@
     "disposal_note": "Hazardous e-waste: tape over the metal terminals and take it to a certified battery recycling point."
   },
   {
+    "category": "heating appliance",
+    "failure_types": ["lint", "debris", "failed heating coil", "tripped supply"],
     "keywords": ["toaster", "iron", "hair dryer", "dryer"],
     "item_name": "Small Heating Appliance",
     "verdict": "Recycle",
