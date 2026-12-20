@@ -1,6 +1,8 @@
 import json
 import math
 import os
+import time
+from collections import defaultdict
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
@@ -18,8 +20,115 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 MAX_ITEM_LENGTH = 100
 MAX_ISSUE_LENGTH = 1000
-VALID_VERDICTS = {"Fix", "Recycle", "Replace"}
+MAX_REQUEST_BODY_LENGTH = 16 * 1024
+MAX_NUMERIC_ESTIMATE = 100000
+MAX_STEP_LENGTH = 500
+MAX_DISPOSAL_LENGTH = 500
+RATE_LIMIT_WINDOW_SECONDS = 60
+RATE_LIMIT_MAX_REQUESTS = 30
+VALID_VERDICTS = {"Fix", "Recycle", "Replace", "Needs assessment"}
 VALID_DIFFICULTIES = {"Easy", "Medium", "Hard"}
+app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BODY_LENGTH
+
+_rate_limit_calls = defaultdict(list)
+
+
+def assess_safety(item: str, issue: str) -> dict | None:
+    combined = f"{item} {issue}".lower()
+
+    hazard_patterns = {
+        "damaged_power_cable": (
+            ("cable", "cord", "charger", "usb", "power lead", "plug"),
+            (
+                "fray", "frayed", "exposed wire", "exposed copper", "bare wire",
+                "damaged insulation", "cracked insulation", "chewed",
+            ),
+        ),
+        "electrical_arcing": (
+            ("",),
+            (
+                "sparking", "sparked", "spark", "arcing", "electric shock",
+                "shocked", "short circuit", "short-circuited",
+            ),
+        ),
+        "smoke_or_fire": (
+            ("",),
+            (
+                "smoke", "smoking", "burning smell", "burnt smell",
+                "on fire", "catching fire", "flames",
+            ),
+        ),
+        "overheating": (
+            ("",),
+            ("overheat", "overheated", "over heating", "unusually hot", "burning hot"),
+        ),
+        "swollen_battery": (
+            ("battery", "phone", "laptop", "power bank", "device"),
+            ("swollen", "swelling", "bulging", "puffy", "bloated"),
+        ),
+        "leaking_battery": (
+            ("battery", "phone", "laptop", "power bank", "device"),
+            ("leaking", "leaked", "battery fluid", "corroded", "corrosion"),
+        ),
+        "water_damage": (
+            ("",),
+            (
+                "water damaged", "water-damaged", "wet inside", "got wet",
+                "dropped in water", "fell in water", "soaked", "liquid damage",
+            ),
+        ),
+    }
+
+    detected = []
+    for hazard_type, (subject_terms, hazard_terms) in hazard_patterns.items():
+        subject_match = subject_terms == ("",) or any(term in combined for term in subject_terms)
+        if subject_match and any(term in combined for term in hazard_terms):
+            detected.append(hazard_type)
+
+    if not detected:
+        return None
+
+    if "damaged_power_cable" in detected:
+        return {
+            "verdict": "Replace",
+            "difficulty": "Easy",
+            "estimated_repair_cost": 0,
+            "estimated_new_cost": 18,
+            "weight_saved_kg": 0,
+            "steps": [
+                "Stop using and unplug the damaged cable; do not touch exposed conductors.",
+                "Do not patch damaged insulation with tape or heat-shrink.",
+                "Replace the cable with a compatible, certified cable.",
+                "Take the damaged cable to an e-waste collection point that accepts cables."
+            ],
+            "disposal_note": "Recycle the damaged cable through a local e-waste collection point that accepts cables.",
+            "professional_assistance": True,
+            "source": "offline_rules",
+            "confidence": "High",
+            "safety_status": "Hazard detected",
+            "reason": "A damaged or exposed power cable can cause electric shock or fire.",
+        }
+
+    steps = [
+        "Stop using and unplug the item if it is safe to do so; do not touch damaged or leaking parts.",
+        "Move away from smoke, heat, swelling, or leaking materials and do not attempt DIY electrical repair.",
+        "Keep the item away from flammable materials and use local emergency or hazardous-waste guidance if there is immediate danger.",
+        "Arrange assessment or disposal by a qualified professional or certified hazardous-waste service.",
+    ]
+    return {
+        "verdict": "Recycle",
+        "difficulty": "Hard",
+        "estimated_repair_cost": None,
+        "estimated_new_cost": None,
+        "weight_saved_kg": None,
+        "steps": steps,
+        "disposal_note": "Use an approved battery or electronic-waste service; follow local guidance for hazardous items.",
+        "professional_assistance": True,
+        "source": "offline_rules",
+        "confidence": "High",
+        "safety_status": "Hazard detected",
+        "reason": "Potentially dangerous condition detected: " + ", ".join(detected).replace("_", " ") + ".",
+    }
 
 
 def is_damaged_power_cable(item: str, issue: str) -> bool:
@@ -68,9 +177,18 @@ def validate_ai_result(data: object) -> dict:
         raise ValueError("Gemini returned an invalid difficulty")
     if not isinstance(steps, list) or not 3 <= len(steps) <= 4:
         raise ValueError("Gemini returned invalid repair steps")
-    if not all(isinstance(step, str) and step.strip() for step in steps):
+    if not all(
+        isinstance(step, str)
+        and step.strip()
+        and len(step.strip()) <= MAX_STEP_LENGTH
+        for step in steps
+    ):
         raise ValueError("Gemini returned invalid repair steps")
-    if not isinstance(disposal_note, str) or not disposal_note.strip():
+    if (
+        not isinstance(disposal_note, str)
+        or not disposal_note.strip()
+        or len(disposal_note.strip()) > MAX_DISPOSAL_LENGTH
+    ):
         raise ValueError("Gemini returned an invalid disposal note")
     if not isinstance(professional_assistance, bool):
         raise ValueError("Gemini returned an invalid professional_assistance value")
@@ -78,11 +196,16 @@ def validate_ai_result(data: object) -> dict:
     numeric_fields = ("estimated_repair_cost", "estimated_new_cost", "weight_saved_kg")
     for field in numeric_fields:
         value = data.get(field)
+        if verdict == "Needs assessment":
+            if value is not None:
+                raise ValueError(f"Gemini returned unsupported {field} for Needs assessment")
+            continue
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
             or not math.isfinite(value)
             or value < 0
+            or value > MAX_NUMERIC_ESTIMATE
         ):
             raise ValueError(f"Gemini returned an invalid {field}")
 
@@ -98,6 +221,29 @@ def validate_ai_result(data: object) -> dict:
     }
 
 
+def derive_confidence(item: str, issue: str, source_result: dict) -> str:
+    combined = f"{item} {issue}".strip()
+    if source_result["verdict"] == "Needs assessment":
+        return "Low"
+    if len(combined) < 12:
+        return "Medium"
+    if source_result.get("match_score", 0) >= 5:
+        return "High"
+    return "Medium"
+
+
+def finalize_decision(result: dict, item: str, issue: str) -> dict:
+    finalized = dict(result)
+    finalized["confidence"] = derive_confidence(item, issue, finalized)
+    finalized.setdefault("safety_status", "No serious hazard identified")
+    finalized.setdefault(
+        "reason",
+        "Recommendation based on the strongest identifiable local or AI evidence.",
+    )
+    finalized.pop("match_score", None)
+    return finalized
+
+
 def match_local_rule(item: str, issue: str) -> dict:
     """Keyword fallback against triage_rules.json when AI is unavailable."""
     combined = f"{item.lower()} {issue.lower()}"
@@ -109,11 +255,39 @@ def match_local_rule(item: str, issue: str) -> dict:
         item_phrase = rule["item_name"].lower()
         if item_phrase in combined:
             score += 3
+        category = rule.get("category", "").lower()
+        if category and category in combined:
+            score += 2
+        score += sum(2 for failure in rule.get("failure_types", []) if failure in combined)
         if score > best_score:
             best_score = score
             best_match = rule
 
     if best_match and best_score > 0:
+        if (
+            best_match["item_name"].startswith("Electric Kettle")
+            and any(term in combined for term in ("limescale", "descale", "mineral buildup", "scale buildup"))
+            and not any(term in combined for term in ("heating element", "thermostat", "damaged wire", "rewiring"))
+        ):
+            return {
+                "verdict": "Fix",
+                "difficulty": "Easy",
+                "estimated_repair_cost": 5,
+                "estimated_new_cost": 22,
+                "weight_saved_kg": 1.1,
+                "steps": [
+                    "Unplug the kettle and let it cool completely.",
+                    "Descale with a 1:1 water-and-white-vinegar solution, following the manufacturer’s instructions.",
+                    "Rinse thoroughly and boil-and-discard fresh water before normal use.",
+                ],
+                "disposal_note": "Recycle the kettle only if the separate heating or electrical fault cannot be made safe.",
+                "professional_assistance": False,
+                "source": "offline_rules",
+                "confidence": "High",
+                "safety_status": "No serious hazard identified",
+                "reason": "The issue appears to be removable limescale rather than an internal electrical failure.",
+                "match_score": best_score,
+            }
         combined_hazard_terms = (
             "swollen", "swelling", "bulging", "smoking", "leaking", "hot",
             "sparking", "burning", "mainspring", "antique",
@@ -132,31 +306,31 @@ def match_local_rule(item: str, issue: str) -> dict:
             "disposal_note": best_match["disposal_note"],
             "professional_assistance": professional_assistance,
             "source": "offline_rules",
+            "confidence": "High" if best_score >= 5 else "Medium",
+            "safety_status": "No serious hazard detected",
+            "reason": f"Matched the {best_match['item_name']} rule using relevant item or issue terms.",
+            "match_score": best_score,
         }
 
-    # Generic safe fallback if no keywords match
-    combined = f"{item.lower()} {issue.lower()}"
-    professional_assistance = any(
-        term in combined
-        for term in (
-            "swollen", "swelling", "bulging", "smoking", "leaking", "hot",
-            "sparking", "burning", "mainspring", "antique", "specialized",
-        )
-    )
     return {
-        "verdict": "Fix",
+        "verdict": "Needs assessment",
         "difficulty": "Medium",
-        "estimated_repair_cost": 10,
-        "estimated_new_cost": 35,
-        "weight_saved_kg": 0.5,
+        "estimated_repair_cost": None,
+        "estimated_new_cost": None,
+        "weight_saved_kg": None,
         "steps": [
-            "Power off and unplug the item before inspecting for loose screws, dust, or debris.",
-            "Search for the exact model number + issue on iFixit or YouTube for a quick teardown guide.",
-            "Check if a local repair shop can quote a fix before buying a replacement.",
+            "Identify the exact item type and model before attempting repair.",
+            "Describe when the problem started and whether the item is completely, intermittently, or partly failing.",
+            "Stop using the item if it behaves unusually, becomes hot, smokes, leaks, or sparks.",
+            "Use a qualified repair shop or manufacturer guide if the cause remains unclear.",
         ],
-        "disposal_note": "If unrepairable, separate removable batteries and recycle electronic parts at an e-waste drop-off.",
-        "professional_assistance": professional_assistance,
+        "disposal_note": "Do not discard hazardous or unknown electrical items with household trash; check local e-waste guidance.",
+        "professional_assistance": False,
         "source": "offline_rules_default",
+        "confidence": "Low",
+        "safety_status": "No serious hazard identified",
+        "reason": "The item or failure could not be matched reliably to a local rule, so a repair cost and outcome would be speculative.",
+        "match_score": 0,
     }
 
 
@@ -180,11 +354,11 @@ For antique or specialized equipment, recommend professional assessment instead 
 <user_issue>{issue}</user_issue>
 
 Respond ONLY with valid JSON matching these exact keys:
-- "verdict": one of "Fix", "Recycle", or "Replace"
+- "verdict": one of "Fix", "Recycle", "Replace", or "Needs assessment"
 - "difficulty": one of "Easy", "Medium", or "Hard"
-- "estimated_repair_cost": number (USD, e.g. 5)
-- "estimated_new_cost": number (USD, e.g. 30)
-- "weight_saved_kg": number (estimated kg diverted from landfill if repaired/recycled, e.g. 0.4)
+- "estimated_repair_cost": number (USD) or null only for "Needs assessment"
+- "estimated_new_cost": number (USD) or null only for "Needs assessment"
+- "weight_saved_kg": number (estimated kg diverted) or null only for "Needs assessment"
 - "steps": array of 3 to 4 concise, actionable, safety-first steps
 - "disposal_note": one short sentence on how to safely recycle or dispose of it if unrepairable
 - "professional_assistance": boolean; true when a repair professional or hazardous-waste service should handle the item
@@ -195,6 +369,7 @@ Respond ONLY with valid JSON matching these exact keys:
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
+            http_options=types.HttpOptions(timeout=15000),
             temperature=0.2,
         ),
     )
@@ -210,9 +385,32 @@ def index():
     return render_template("index.html")
 
 
+def gemini_error_message(error: Exception) -> str:
+    text = str(error).lower()
+    status_code = getattr(error, "status_code", None)
+    code = getattr(error, "code", None)
+
+    if status_code in (401, 403) or code in (401, 403):
+        return "AI service authentication is unavailable. Local guidance was used."
+    if status_code == 429 or code == 429 or "rate limit" in text or "quota" in text:
+        return "The AI service rate limit was reached. Local guidance was used."
+    if "timeout" in text or "timed out" in text:
+        return "The AI service timed out. Local guidance was used."
+    if "api key" in text or "authentication" in text:
+        return "AI service authentication is unavailable. Local guidance was used."
+    if "connection" in text or "unavailable" in text or "network" in text:
+        return "The AI service is unavailable. Local guidance was used."
+    return "The AI service could not produce a valid result. Local guidance was used."
+
+
 @app.route("/api/triage", methods=["POST"])
 def triage():
-    payload = request.get_json(silent=True) or {}
+    if not request.is_json:
+        return jsonify({"error": "Use Content-Type: application/json."}), 415
+
+    payload = request.get_json(silent=True)
+    if payload is None:
+        return jsonify({"error": "Malformed JSON in the request."}), 400
     if not isinstance(payload, dict):
         return jsonify({"error": "Please enter both an item name and the issue."}), 400
 
@@ -224,19 +422,53 @@ def triage():
     if issue_error:
         return jsonify({"error": issue_error}), 400
 
+    now = time.monotonic()
+    client_ip = request.remote_addr or "unknown"
+    recent_calls = [
+        timestamp for timestamp in _rate_limit_calls[client_ip]
+        if now - timestamp < RATE_LIMIT_WINDOW_SECONDS
+    ]
+    if len(recent_calls) >= RATE_LIMIT_MAX_REQUESTS:
+        response = jsonify({"error": "Too many requests. Please wait before trying again."})
+        response.headers["Retry-After"] = str(RATE_LIMIT_WINDOW_SECONDS)
+        return response, 429
+    recent_calls.append(now)
+    _rate_limit_calls[client_ip] = recent_calls
+
+    safety_result = assess_safety(item, issue)
+    if safety_result:
+        return jsonify(safety_result)
+
+    local_result = match_local_rule(item, issue)
+    if local_result["verdict"] == "Needs assessment":
+        return jsonify(finalize_decision(local_result, item, issue))
+
     if is_damaged_power_cable(item, issue):
-        return jsonify(match_local_rule(item, issue))
+        return jsonify(finalize_decision(match_local_rule(item, issue), item, issue))
 
     # Try Gemini free tier first; seamlessly fall back to local JSON rules
     if GEMINI_API_KEY:
         try:
             result = query_gemini(item, issue)
+            result = finalize_decision(result, item, issue)
+            result["reason"] = "Gemini recommendation, validated server-side and checked against available evidence."
             return jsonify(result)
         except Exception as e:
-            app.logger.warning(f"Gemini API failed, falling back to local rules: {e}")
+            app.logger.warning("Gemini API failed; type=%s", type(e).__name__)
+            fallback_message = gemini_error_message(e)
 
-    result = match_local_rule(item, issue)
+    else:
+        fallback_message = None
+
+    result = finalize_decision(match_local_rule(item, issue), item, issue)
+    if fallback_message:
+        result["fallback_notice"] = fallback_message
     return jsonify(result)
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return jsonify({"error": "The request is too large."}), 413
 
 
 if __name__ == "__main__":
