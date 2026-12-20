@@ -51,6 +51,7 @@
         id="item-input"
         type="text"
         placeholder="e.g., Bluetooth headphones, kitchen blender"
+        aria-describedby="error-msg"
         required
       />
 
@@ -59,11 +60,12 @@
         id="issue-input"
         rows="3"
         placeholder="e.g., Left ear cup stopped working, or frayed wire near connector"
+        aria-describedby="error-msg"
         required
       ></textarea>
 
       <button type="submit" id="submit-btn">Check Fix vs. Toss</button>
-      <p id="error-msg" class="error hidden"></p>
+      <p id="error-msg" class="error hidden" role="alert" aria-live="assertive"></p>
     </form>
 
     <!-- Result Scorecard -->
@@ -72,6 +74,18 @@
         <span id="verdict-badge" class="badge">Fix</span>
         <span id="source-tag" class="source-tag"></span>
       </div>
+
+      <div class="result-context">
+        <div>
+          <span class="meta-label">Safety status</span>
+          <strong id="res-safety-status">—</strong>
+        </div>
+        <div>
+          <span class="meta-label">Confidence</span>
+          <strong id="res-confidence">—</strong>
+        </div>
+      </div>
+      <p id="res-reason" class="reason-note"></p>
 
       <div class="meta-grid">
         <div>
@@ -85,6 +99,10 @@
         <div>
           <span class="meta-label">Illustrative new price (USD)</span>
           <strong id="res-new-cost">—</strong>
+        </div>
+        <div>
+          <span class="meta-label">Estimated material retained (kg)</span>
+          <strong id="res-weight">—</strong>
         </div>
       </div>
       <p class="estimate-note">Rough estimates, not local quotes or guaranteed savings.</p>
