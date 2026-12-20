@@ -17,9 +17,13 @@ const errorMsg = document.getElementById("error-msg");
 const resultCard = document.getElementById("result-card");
 const verdictBadge = document.getElementById("verdict-badge");
 const sourceTag = document.getElementById("source-tag");
+const resSafetyStatus = document.getElementById("res-safety-status");
+const resConfidence = document.getElementById("res-confidence");
+const resReason = document.getElementById("res-reason");
 const resDifficulty = document.getElementById("res-difficulty");
 const resRepairCost = document.getElementById("res-repair-cost");
 const resNewCost = document.getElementById("res-new-cost");
+const resWeight = document.getElementById("res-weight");
 const resSteps = document.getElementById("res-steps");
 const resDisposal = document.getElementById("res-disposal");
 const professionalAssistance = document.getElementById("professional-assistance");
@@ -65,17 +69,31 @@ function loadPilotData() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyPilotData();
 
-    const data = JSON.parse(raw);
-    if (
-      data === null ||
-      data.version !== 1 ||
-      !Array.isArray(data.checks) ||
-      !data.checks.every(isValidCheck)
-    ) {
+    const parsed = JSON.parse(raw);
+    if (parsed === null) throw new Error("Stored pilot data is empty.");
+
+    const legacyChecks = Array.isArray(parsed) ? parsed : parsed.checks;
+    if (!Array.isArray(legacyChecks)) {
       throw new Error("Stored pilot data has an unexpected format.");
     }
 
-    return data;
+    const normalizedChecks = legacyChecks.map((check) => {
+      if (typeof check === "string") {
+        return { id: check, outcome: null };
+      }
+      if (!check || typeof check !== "object" || typeof check.id !== "string") {
+        throw new Error("Stored pilot data contains an invalid check.");
+      }
+      return {
+        id: check.id,
+        outcome: PILOT_OUTCOMES.includes(check.outcome) ? check.outcome : null,
+      };
+    });
+    const normalized = { version: 1, checks: normalizedChecks };
+    if (parsed.version !== 1 || JSON.stringify(parsed.checks) !== JSON.stringify(normalizedChecks)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    }
+    return normalized;
   } catch (error) {
     console.error("Could not read local pilot data.", error);
     showError("Local pilot data could not be read. Existing browser data was left untouched.");
@@ -156,19 +174,39 @@ function saveOutcome(checkId, outcome) {
 }
 
 function renderScorecard(data, checkId) {
-  const verdict = (data.verdict || "Fix").toLowerCase();
-  verdictBadge.textContent = data.verdict || "Fix";
+  const verdict = (data.verdict || "Needs assessment").toLowerCase();
+  verdictBadge.textContent = data.verdict || "Needs assessment";
   verdictBadge.className = "badge";
   if (verdict === "fix") verdictBadge.classList.add("badge-fix");
   else if (verdict === "recycle") verdictBadge.classList.add("badge-recycle");
-  else verdictBadge.classList.add("badge-replace");
+  else if (verdict === "replace") verdictBadge.classList.add("badge-replace");
+  else verdictBadge.classList.add("badge-assessment");
 
   sourceTag.textContent =
-    data.source === "gemini_ai" ? "Gemini AI" : "Offline Rules";
+    data.safety_status === "Hazard detected"
+      ? "Safety override"
+      : data.source === "gemini_ai" ? "Gemini AI" : "Offline Rules";
 
-  resDifficulty.textContent = data.difficulty || "Medium";
-  resRepairCost.textContent = `$${data.estimated_repair_cost ?? 0}`;
-  resNewCost.textContent = `$${data.estimated_new_cost ?? 0}`;
+  resSafetyStatus.textContent = data.safety_status || "Not specified";
+  resConfidence.textContent = data.confidence || "Low";
+  resReason.textContent = data.reason || "The available information is limited.";
+  resDifficulty.textContent = data.difficulty || "Unavailable";
+  resRepairCost.textContent =
+    typeof data.estimated_repair_cost === "number"
+      ? `$${data.estimated_repair_cost}`
+      : "Unavailable";
+  resNewCost.textContent =
+    typeof data.estimated_new_cost === "number"
+      ? `$${data.estimated_new_cost}`
+      : "Unavailable";
+  resWeight.textContent =
+    typeof data.weight_saved_kg === "number"
+      ? `${data.weight_saved_kg} kg`
+      : "Unavailable";
+
+  if (data.fallback_notice) {
+    resReason.textContent = `${data.reason || "The available information is limited."} ${data.fallback_notice}`;
+  }
 
   resSteps.innerHTML = "";
   (data.steps || []).forEach((step) => {
@@ -194,6 +232,7 @@ async function runTriage(item, issue) {
   clearError();
   submitBtn.disabled = true;
   submitBtn.textContent = "Checking...";
+  submitBtn.setAttribute("aria-busy", "true");
 
   try {
     const response = await fetch("/api/triage", {
@@ -202,19 +241,34 @@ async function runTriage(item, issue) {
       body: JSON.stringify({ item, issue }),
     });
 
-    const data = await response.json();
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      showError("The server returned an unreadable response. Please try again.");
+      return;
+    }
     if (!response.ok) {
       showError(data.error || "Something went wrong. Please try again.");
+      return;
+    }
+    if (!data || typeof data !== "object" || typeof data.verdict !== "string") {
+      showError("The server returned an incomplete triage result. Please try again.");
       return;
     }
 
     const checkId = createPilotCheck();
     renderScorecard(data, checkId);
-  } catch {
+  } catch (error) {
+    if (error instanceof TypeError) {
+      showError("Network error. Check that the app is running and try again.");
+      return;
+    }
     showError("Network error. Make sure app.py is running.");
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = "Check Fix vs. Toss";
+    submitBtn.removeAttribute("aria-busy");
   }
 }
 
@@ -265,7 +319,13 @@ exportPilotBtn.addEventListener("click", () => {
     ["reported_replaced_or_discarded", counts.replaced],
     ["not_acted_on_yet", counts.pending],
   ];
-  const csv = rows.map((row) => row.join(",")).join("\r\n");
+  const csv = rows
+    .map((row) =>
+      row
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(","),
+    )
+    .join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
